@@ -26,6 +26,9 @@ jobs:
       - name: Run tests (classic encoding/json decoder)
         run: GOEXPERIMENT=nojsonv2 go test -v ./...
 
+      - name: Run tests with race detector
+        run: go test -race -count=1 ./test
+
       - name: Create Release
         uses: softprops/action-gh-release@v1
         with:

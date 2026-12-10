@@ -21,7 +21,7 @@ go run ./examples/pingpong server               # then: go run ./examples/pingpo
 go run ./examples/chat server                   # then: go run ./examples/chat client <username>
 ```
 
-There's no Makefile or linter config. CI (`.github/workflows/release.yml`) is a manual `workflow_dispatch` on Go 1.27.3 that runs `go test -v ./...` twice (default jsonv2 decoder, then `GOEXPERIMENT=nojsonv2`) and then tags a GitHub release. Nothing runs on PRs.
+There's no Makefile or linter config. CI (`.github/workflows/release.yml`) is a manual `workflow_dispatch` on Go 1.27.3 that runs `go test -v ./...` twice (default jsonv2 decoder, then `GOEXPERIMENT=nojsonv2`), then `go test -race -count=1 ./test`, and then tags a GitHub release. Nothing runs on PRs, so the race gate executes on release dispatches.
 
 ## Architecture
 
