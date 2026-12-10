@@ -45,36 +45,3 @@ func TestUnmarshalPayload(t *testing.T) {
 		t.Errorf("Expected data[key] = 'value', got '%s'", data["key"])
 	}
 }
-
-// TestMessageSizeLimit tests that messages exceeding the MaxMessageSize limit result in an error.
-func TestMessageSizeLimit(t *testing.T) {
-	data := make([]byte, 20)
-	reader := goconduit.NewLimitedReader(&mockReader{size: 20}, 15) // limit 15 bytes
-
-	if n, _ := reader.Read(data); n != 15 {
-		t.Errorf("Expected read to stop at the 15 byte limit, got %d bytes", n)
-	}
-	// Must be 0 bytes with the error. jsonv2 ignores errors that come with data.
-	if n, err := reader.Read(data); n != 0 || err == nil {
-		t.Errorf("Expected 0 bytes and an error past the limit, got %d bytes, err %v", n, err)
-	}
-
-	reader.Reset()
-	if _, err := reader.Read(data); err != nil {
-		t.Errorf("Expected Reset to restore the limit, got %v", err)
-	}
-}
-
-type mockReader struct {
-	size int
-}
-
-func (m *mockReader) Read(p []byte) (int, error) {
-	for i := 0; i < len(p) && i < m.size; i++ {
-		p[i] = byte('a')
-	}
-	if m.size <= len(p) {
-		return m.size, nil
-	}
-	return len(p), nil
-}

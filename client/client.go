@@ -166,7 +166,7 @@ func (c *Client) handleMessages(conn net.Conn) {
 		}
 	}()
 
-	limited := goconduit.NewLimitedReader(conn, c.config.MaxMessageSize)
+	limited := &io.LimitedReader{R: conn, N: c.config.MaxMessageSize}
 	decoder := json.NewDecoder(limited)
 
 	for {
@@ -179,7 +179,7 @@ func (c *Client) handleMessages(conn net.Conn) {
 			//  2. Block in More, with no deadline, until a message starts (idle conns stay open).
 			//  3. Give the rest of the message ReadTimeout.
 			// If More fails, Decode returns the same error.
-			limited.Reset()
+			limited.N = c.config.MaxMessageSize
 			conn.SetReadDeadline(time.Time{})
 			decoder.More()
 			if c.config.ReadTimeout > 0 {

@@ -25,7 +25,7 @@ There's no Makefile or linter config. CI (`.github/workflows/release.yml`) is a 
 
 ## Architecture
 
-- **Root package `goconduit`** holds the shared pieces: `Message` (`types.go`), `ServerConfig`/`ClientConfig` and their `Default*Config` constructors (`config.go`), and `LimitedReader` (`io.go`). The config `Logger` fields are `*slog.Logger`; the `Default*Config` constructors leave them nil, and `NewServer`/`NewClient` resolve nil to `slog.Default()` once at construction. `server/` and `client/` both import the root package. They never import each other.
+- **Root package `goconduit`** holds the shared pieces: `Message` (`types.go`) and `ServerConfig`/`ClientConfig` with their `Default*Config` constructors (`config.go`). The config `Logger` fields are `*slog.Logger`; the `Default*Config` constructors leave them nil, and `NewServer`/`NewClient` resolve nil to `slog.Default()` once at construction. `server/` and `client/` both import the root package. They never import each other.
 - **Wire format:** a stream of JSON objects `{"type": "...", "payload": <raw JSON>}`, written with `json.Encoder` and read with `json.Decoder`. There's no length prefix. `Payload` is a `json.RawMessage`, and handlers decode it with `msg.UnmarshalPayload(&v)`.
 - **Dispatch:** both sides keep a `map[string]Handler` keyed by message type and filled by `Handle()`. Each connection has one read goroutine, and handlers run synchronously inside it, so a slow handler blocks further reads on that connection. Messages with an unknown type are logged at Warn and skipped.
 - **Server** (`server/server.go`): `Start()` deletes any existing socket file, listens, `chmod`s the socket to `SocketPermissions`, then spawns the accept loop. Each accepted conn becomes a `*Connection`, which has an ID, per-connection `Get/SetContext`, and `Send`. `Broadcast` sends to every conn while holding the server's RLock. `Stop()` is idempotent through `sync.Once`. It closes the listener and all conns, then removes the socket file.
@@ -33,8 +33,7 @@ There's no Makefile or linter config. CI (`.github/workflows/release.yml`) is a 
 
 ## Non-obvious behavior
 
-- **The server and client read loops must stay in sync.** Before each `Decode`, both `handleConnection` and `handleMessages` call `LimitedReader.Reset()`, clear the read deadline, and block in `decoder.More()`. That's how `MaxMessageSize` and `ReadTimeout` end up applying per message while idle connections stay open.
-- **`LimitedReader` must return `(0, err)` once the limit is used up, never data together with an error.** The jsonv2-backed `encoding/json` (the default in recent toolchains) ignores read errors that come back with bytes. Run tests against both decoders: `GOEXPERIMENT=nojsonv2 go test ./...` uses the classic decoder, which builds that opt out of jsonv2 still get.
+- **The server and client read loops must stay in sync.** Before each `Decode`, both `handleConnection` and `handleMessages` refill the per-message budget by assigning `limited.N = MaxMessageSize` on their shared `io.LimitedReader`, clear the read deadline, and block in `decoder.More()`. That's how `MaxMessageSize` and `ReadTimeout` end up applying per message while idle connections stay open.
 
 ## Tests
 
