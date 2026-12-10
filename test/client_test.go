@@ -153,22 +153,6 @@ func TestClientReconnect(t *testing.T) {
 	c.Close()
 }
 
-// TestClientContext tests that setting context on the client works as expected.
-func TestClientContext(t *testing.T) {
-	cfg := goconduit.DefaultClientConfig("/tmp/does_not_exist.sock")
-	cfg.Logger = slog.New(slog.DiscardHandler)
-	c := client.NewClient(cfg)
-
-	c.SetContext("user_id", 42)
-	val, ok := c.GetContext("user_id")
-	if !ok {
-		t.Error("Expected to get a value from context, got none")
-	}
-	if val != 42 {
-		t.Errorf("Expected context value 42, got %v", val)
-	}
-}
-
 // TestConnectionLimitsArePerMessage checks that ReadTimeout and MaxMessageSize apply per message:
 //  1. An idle connection outlives ReadTimeout.
 //  2. Messages may add up to more than MaxMessageSize.

@@ -41,14 +41,12 @@ type Server struct {
 // Each Connection:
 //   - Has a unique ID
 //   - Allows message sends back to the client
-//   - Supports context storage for per-connection metadata
 type Connection struct {
-	conn    net.Conn
-	server  *Server
-	done    chan struct{}
-	id      string
-	context map[string]interface{}
-	mu      sync.RWMutex
+	conn   net.Conn
+	server *Server
+	done   chan struct{}
+	id     string
+	mu     sync.Mutex
 }
 
 // NewServer creates a new Server using the provided configuration.
@@ -150,11 +148,10 @@ func (s *Server) acceptConnections() {
 		}
 
 		clientConn := &Connection{
-			conn:    conn,
-			server:  s,
-			done:    make(chan struct{}),
-			id:      generateConnID(),
-			context: make(map[string]interface{}),
+			conn:   conn,
+			server: s,
+			done:   make(chan struct{}),
+			id:     generateConnID(),
 		}
 
 		s.mu.Lock()
@@ -269,21 +266,6 @@ func (s *Server) Broadcast(msgType string, payload interface{}) error {
 	}
 
 	return nil
-}
-
-// GetContext retrieves a value associated with 'key' from the connection's context store.
-func (c *Connection) GetContext(key string) (interface{}, bool) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	val, ok := c.context[key]
-	return val, ok
-}
-
-// SetContext associates a value with 'key' in the connection's context store.
-func (c *Connection) SetContext(key string, value interface{}) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.context[key] = value
 }
 
 // ID returns the unique identifier of this connection.

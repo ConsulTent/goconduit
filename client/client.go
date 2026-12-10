@@ -32,8 +32,6 @@ type Client struct {
 	mu        sync.RWMutex
 	done      chan struct{}
 	closeOnce sync.Once
-	context   map[string]interface{}
-	contextMu sync.RWMutex
 }
 
 // NewClient creates a new Unix domain socket client with the given configuration.
@@ -53,7 +51,6 @@ func NewClient(config *goconduit.ClientConfig) *Client {
 		logger:   logger,
 		handlers: make(map[string]Handler),
 		done:     make(chan struct{}),
-		context:  make(map[string]interface{}),
 	}
 }
 
@@ -225,19 +222,4 @@ func (c *Client) IsClosed() bool {
 	default:
 		return false
 	}
-}
-
-// GetContext retrieves a context value from the client's key-value store.
-func (c *Client) GetContext(key string) (interface{}, bool) {
-	c.contextMu.RLock()
-	defer c.contextMu.RUnlock()
-	val, ok := c.context[key]
-	return val, ok
-}
-
-// SetContext sets a context value in the client's key-value store.
-func (c *Client) SetContext(key string, value interface{}) {
-	c.contextMu.Lock()
-	defer c.contextMu.Unlock()
-	c.context[key] = value
 }

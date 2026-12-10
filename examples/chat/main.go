@@ -37,9 +37,6 @@ func runServer() error {
 			return err
 		}
 
-		// Store the username in the connection's context for potential future use.
-		conn.SetContext("username", chatMsg.Username)
-
 		// Broadcast the chat message to all clients.
 		return s.Broadcast("chat", chatMsg)
 	})
@@ -85,9 +82,6 @@ func runClient(username string) error {
 		return err
 	}
 	defer c.Close()
-
-	// Store the username in the client's context for potential use.
-	c.SetContext("username", username)
 
 	fmt.Println("Connected to chat server. Type your messages (Ctrl+C to quit):")
 
