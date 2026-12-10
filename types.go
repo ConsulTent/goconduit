@@ -1,4 +1,4 @@
-package conduit
+package goconduit
 
 import (
 	"encoding/json"

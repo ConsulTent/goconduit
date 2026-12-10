@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/crazywolf132/conduit"
+	"github.com/ConsulTent/goconduit"
 )
 
 // Handler is a function type that processes incoming messages of a specific type.
@@ -17,7 +17,7 @@ import (
 // The 'msg' parameter is the incoming message.
 //
 // Handlers should return nil on success or an error if processing fails.
-type Handler func(*Connection, *conduit.Message) error
+type Handler func(*Connection, *goconduit.Message) error
 
 // Server represents a Unix domain socket server that can accept multiple client connections
 // and exchange JSON-encoded messages with them.
@@ -25,7 +25,7 @@ type Handler func(*Connection, *conduit.Message) error
 // It supports registering handlers for specific message types and broadcasting messages
 // to all connected clients.
 type Server struct {
-	config    *conduit.ServerConfig
+	config    *goconduit.ServerConfig
 	listener  net.Listener
 	handlers  map[string]Handler
 	mu        sync.RWMutex
@@ -54,10 +54,10 @@ type Connection struct {
 //
 // Example:
 //
-//	cfg := conduit.DefaultServerConfig("/tmp/app.sock")
+//	cfg := goconduit.DefaultServerConfig("/tmp/app.sock")
 //	s := server.NewServer(cfg)
 //	if err := s.Start(); err != nil { ... }
-func NewServer(config *conduit.ServerConfig) *Server {
+func NewServer(config *goconduit.ServerConfig) *Server {
 	if config == nil {
 		panic("config cannot be nil")
 	}
@@ -168,7 +168,7 @@ func (s *Server) handleConnection(conn *Connection) {
 		s.config.Logger.Infof("Connection closed: %s", conn.id)
 	}()
 
-	limited := conduit.NewLimitedReader(conn.conn, s.config.MaxMessageSize)
+	limited := goconduit.NewLimitedReader(conn.conn, s.config.MaxMessageSize)
 	decoder := json.NewDecoder(limited)
 
 	for {
@@ -190,7 +190,7 @@ func (s *Server) handleConnection(conn *Connection) {
 				conn.conn.SetReadDeadline(time.Now().Add(s.config.ReadTimeout))
 			}
 
-			var msg conduit.Message
+			var msg goconduit.Message
 			if err := decoder.Decode(&msg); err != nil {
 				if err != io.EOF {
 					s.config.Logger.Errorf("Failed to decode message from %s: %v", conn.id, err)
@@ -217,7 +217,7 @@ func (s *Server) handleConnection(conn *Connection) {
 // Send sends a message of the given type and payload back to the client of this connection.
 // Returns an error if the message could not be encoded or sent.
 func (c *Connection) Send(msgType string, payload interface{}) error {
-	msg, err := conduit.NewMessage(msgType, payload)
+	msg, err := goconduit.NewMessage(msgType, payload)
 	if err != nil {
 		return err
 	}
@@ -247,7 +247,7 @@ func (c *Connection) Close() error {
 // Broadcast sends a message of the given type and payload to all connected clients.
 // Returns an error if the message payload cannot be marshaled.
 func (s *Server) Broadcast(msgType string, payload interface{}) error {
-	msg, err := conduit.NewMessage(msgType, payload)
+	msg, err := goconduit.NewMessage(msgType, payload)
 	if err != nil {
 		return err
 	}

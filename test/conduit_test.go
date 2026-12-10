@@ -4,14 +4,14 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/crazywolf132/conduit"
+	"github.com/ConsulTent/goconduit"
 )
 
 func TestNewMessage(t *testing.T) {
 	payload := map[string]interface{}{
 		"hello": "world",
 	}
-	msg, err := conduit.NewMessage("greeting", payload)
+	msg, err := goconduit.NewMessage("greeting", payload)
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -31,7 +31,7 @@ func TestNewMessage(t *testing.T) {
 }
 
 func TestUnmarshalPayload(t *testing.T) {
-	msg, err := conduit.NewMessage("test", map[string]string{"key": "value"})
+	msg, err := goconduit.NewMessage("test", map[string]string{"key": "value"})
 	if err != nil {
 		t.Fatalf("Failed to create message: %v", err)
 	}
@@ -49,7 +49,7 @@ func TestUnmarshalPayload(t *testing.T) {
 // TestMessageSizeLimit tests that messages exceeding the MaxMessageSize limit result in an error.
 func TestMessageSizeLimit(t *testing.T) {
 	data := make([]byte, 20)
-	reader := conduit.NewLimitedReader(&mockReader{size: 20}, 15) // limit 15 bytes
+	reader := goconduit.NewLimitedReader(&mockReader{size: 20}, 15) // limit 15 bytes
 
 	if n, _ := reader.Read(data); n != 15 {
 		t.Errorf("Expected read to stop at the 15 byte limit, got %d bytes", n)

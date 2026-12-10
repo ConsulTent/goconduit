@@ -1,6 +1,6 @@
-# Contributing to Conduit
+# Contributing to GoConduit
 
-First off, thank you for considering contributing to Conduit! It's people like you that make Conduit such a great tool.
+First off, thank you for considering contributing to GoConduit! It's people like you that make GoConduit such a great tool.
 
 ## Code of Conduct
 

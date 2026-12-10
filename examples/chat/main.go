@@ -8,9 +8,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/crazywolf132/conduit"
-	"github.com/crazywolf132/conduit/client"
-	"github.com/crazywolf132/conduit/server"
+	"github.com/ConsulTent/goconduit"
+	"github.com/ConsulTent/goconduit/client"
+	"github.com/ConsulTent/goconduit/server"
 )
 
 const socketPath = "/tmp/chat.sock"
@@ -24,13 +24,13 @@ type ChatMessage struct {
 
 // runServer runs a simple chat server that broadcasts messages to all connected clients.
 func runServer() error {
-	config := conduit.DefaultServerConfig(socketPath)
-	config.Logger = conduit.NewLogger(conduit.LogDebug, os.Stdout)
+	config := goconduit.DefaultServerConfig(socketPath)
+	config.Logger = goconduit.NewLogger(goconduit.LogDebug, os.Stdout)
 
 	s := server.NewServer(config)
 
 	// Handle 'chat' messages by broadcasting them.
-	s.Handle("chat", func(conn *server.Connection, msg *conduit.Message) error {
+	s.Handle("chat", func(conn *server.Connection, msg *goconduit.Message) error {
 		var chatMsg ChatMessage
 		if err := msg.UnmarshalPayload(&chatMsg); err != nil {
 			return err
@@ -58,15 +58,15 @@ func runServer() error {
 // runClient runs a simple chat client that connects to the server, listens for chat messages,
 // and sends user input as chat messages.
 func runClient(username string) error {
-	config := conduit.DefaultClientConfig(socketPath)
-	config.Logger = conduit.NewLogger(conduit.LogInfo, os.Stdout)
+	config := goconduit.DefaultClientConfig(socketPath)
+	config.Logger = goconduit.NewLogger(goconduit.LogInfo, os.Stdout)
 	config.Reconnect = true
 	config.ReconnectDelay = 5 * time.Second
 
 	c := client.NewClient(config)
 
 	// Handle incoming chat messages by printing them to stdout.
-	c.Handle("chat", func(_ *client.Client, msg *conduit.Message) error {
+	c.Handle("chat", func(_ *client.Client, msg *goconduit.Message) error {
 		var chatMsg ChatMessage
 		if err := msg.UnmarshalPayload(&chatMsg); err != nil {
 			return err

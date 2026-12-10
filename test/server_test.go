@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/crazywolf132/conduit"
-	"github.com/crazywolf132/conduit/client"
-	"github.com/crazywolf132/conduit/server"
+	"github.com/ConsulTent/goconduit"
+	"github.com/ConsulTent/goconduit/client"
+	"github.com/ConsulTent/goconduit/server"
 )
 
 // TestServerStartStop tests that the server starts and stops cleanly.
@@ -17,8 +17,8 @@ func TestServerStartStop(t *testing.T) {
 	socketPath := "/tmp/conduit_server_test.sock"
 	defer os.RemoveAll(socketPath)
 
-	cfg := conduit.DefaultServerConfig(socketPath)
-	cfg.Logger = conduit.NewLogger(conduit.LogError, nil)
+	cfg := goconduit.DefaultServerConfig(socketPath)
+	cfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
 	s := server.NewServer(cfg)
 
 	if err := s.Start(); err != nil {
@@ -46,8 +46,8 @@ func TestServerBroadcast(t *testing.T) {
 	socketPath := "/tmp/conduit_broadcast_test.sock"
 	defer os.RemoveAll(socketPath)
 
-	serverCfg := conduit.DefaultServerConfig(socketPath)
-	serverCfg.Logger = conduit.NewLogger(conduit.LogError, nil)
+	serverCfg := goconduit.DefaultServerConfig(socketPath)
+	serverCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
 	srv := server.NewServer(serverCfg)
 
 	// No special handler needed, we will broadcast manually.
@@ -56,8 +56,8 @@ func TestServerBroadcast(t *testing.T) {
 	}
 	defer srv.Stop()
 
-	clientCfg := conduit.DefaultClientConfig(socketPath)
-	clientCfg.Logger = conduit.NewLogger(conduit.LogError, nil)
+	clientCfg := goconduit.DefaultClientConfig(socketPath)
+	clientCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
 
 	c1 := client.NewClient(clientCfg)
 	if err := c1.Connect(); err != nil {
@@ -72,7 +72,7 @@ func TestServerBroadcast(t *testing.T) {
 	defer c2.Close()
 
 	received1 := make(chan string, 1)
-	c1.Handle("announcement", func(_ *client.Client, msg *conduit.Message) error {
+	c1.Handle("announcement", func(_ *client.Client, msg *goconduit.Message) error {
 		var m string
 		if err := msg.UnmarshalPayload(&m); err != nil {
 			return err
@@ -82,7 +82,7 @@ func TestServerBroadcast(t *testing.T) {
 	})
 
 	received2 := make(chan string, 1)
-	c2.Handle("announcement", func(_ *client.Client, msg *conduit.Message) error {
+	c2.Handle("announcement", func(_ *client.Client, msg *goconduit.Message) error {
 		var m string
 		if err := msg.UnmarshalPayload(&m); err != nil {
 			return err
@@ -123,8 +123,8 @@ func TestServerConnection(t *testing.T) {
 	socketPath := "/tmp/conduit_connection_test.sock"
 	defer os.RemoveAll(socketPath)
 
-	cfg := conduit.DefaultServerConfig(socketPath)
-	cfg.Logger = conduit.NewLogger(conduit.LogError, nil)
+	cfg := goconduit.DefaultServerConfig(socketPath)
+	cfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
 	s := server.NewServer(cfg)
 
 	if err := s.Start(); err != nil {
@@ -146,8 +146,8 @@ func TestServerUnsupportedMessageType(t *testing.T) {
 	socketPath := "/tmp/conduit_unsupported_test.sock"
 	defer os.RemoveAll(socketPath)
 
-	cfg := conduit.DefaultServerConfig(socketPath)
-	cfg.Logger = conduit.NewLogger(conduit.LogError, nil) // silent for tests
+	cfg := goconduit.DefaultServerConfig(socketPath)
+	cfg.Logger = goconduit.NewLogger(goconduit.LogError, nil) // silent for tests
 	s := server.NewServer(cfg)
 
 	if err := s.Start(); err != nil {
@@ -163,7 +163,7 @@ func TestServerUnsupportedMessageType(t *testing.T) {
 	defer conn.Close()
 
 	// Send a message type with no handler
-	msg, err := conduit.NewMessage("unknown_type", "test")
+	msg, err := goconduit.NewMessage("unknown_type", "test")
 	if err != nil {
 		t.Fatalf("Failed to create message: %v", err)
 	}
@@ -181,16 +181,16 @@ func TestServerContext(t *testing.T) {
 	socketPath := "/tmp/conduit_context_test.sock"
 	defer os.RemoveAll(socketPath)
 
-	cfg := conduit.DefaultServerConfig(socketPath)
-	cfg.Logger = conduit.NewLogger(conduit.LogError, nil)
+	cfg := goconduit.DefaultServerConfig(socketPath)
+	cfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
 	s := server.NewServer(cfg)
 
-	s.Handle("set_context", func(conn *server.Connection, msg *conduit.Message) error {
+	s.Handle("set_context", func(conn *server.Connection, msg *goconduit.Message) error {
 		conn.SetContext("foo", "bar")
 		return conn.Send("ack", "context_set")
 	})
 
-	s.Handle("get_context", func(conn *server.Connection, msg *conduit.Message) error {
+	s.Handle("get_context", func(conn *server.Connection, msg *goconduit.Message) error {
 		val, ok := conn.GetContext("foo")
 		if !ok {
 			return conn.Send("ack", "no_value")
@@ -203,12 +203,12 @@ func TestServerContext(t *testing.T) {
 	}
 	defer s.Stop()
 
-	clientCfg := conduit.DefaultClientConfig(socketPath)
-	clientCfg.Logger = conduit.NewLogger(conduit.LogError, nil)
+	clientCfg := goconduit.DefaultClientConfig(socketPath)
+	clientCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
 	c := client.NewClient(clientCfg)
 
 	received := make(chan string, 2)
-	c.Handle("ack", func(_ *client.Client, msg *conduit.Message) error {
+	c.Handle("ack", func(_ *client.Client, msg *goconduit.Message) error {
 		var resp string
 		if err := msg.UnmarshalPayload(&resp); err != nil {
 			return err

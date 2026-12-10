@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/crazywolf132/conduit"
+	"github.com/ConsulTent/goconduit"
 )
 
 // Common errors
@@ -19,12 +19,12 @@ var (
 )
 
 // Handler is a function type that handles incoming messages of a specific type.
-type Handler func(*Client, *conduit.Message) error
+type Handler func(*Client, *goconduit.Message) error
 
 // Client represents a Unix domain socket client. It supports sending and receiving
 // JSON-encoded messages and optionally reconnecting on connection loss.
 type Client struct {
-	config    *conduit.ClientConfig
+	config    *goconduit.ClientConfig
 	conn      net.Conn
 	handlers  map[string]Handler
 	mu        sync.RWMutex
@@ -38,7 +38,7 @@ type Client struct {
 //
 // The provided config must not be nil. The returned client is not connected yet.
 // Use Connect() or ConnectWithRetry() to establish a connection.
-func NewClient(config *conduit.ClientConfig) *Client {
+func NewClient(config *goconduit.ClientConfig) *Client {
 	if config == nil {
 		panic("config cannot be nil")
 	}
@@ -130,7 +130,7 @@ func (c *Client) Send(msgType string, payload interface{}) error {
 		return ErrNotConnected
 	}
 
-	msg, err := conduit.NewMessage(msgType, payload)
+	msg, err := goconduit.NewMessage(msgType, payload)
 	if err != nil {
 		return fmt.Errorf("failed to create message: %w", err)
 	}
@@ -159,7 +159,7 @@ func (c *Client) handleMessages(conn net.Conn) {
 		}
 	}()
 
-	limited := conduit.NewLimitedReader(conn, c.config.MaxMessageSize)
+	limited := goconduit.NewLimitedReader(conn, c.config.MaxMessageSize)
 	decoder := json.NewDecoder(limited)
 
 	for {
@@ -179,7 +179,7 @@ func (c *Client) handleMessages(conn net.Conn) {
 				conn.SetReadDeadline(time.Now().Add(c.config.ReadTimeout))
 			}
 
-			var msg conduit.Message
+			var msg goconduit.Message
 			if err := decoder.Decode(&msg); err != nil {
 				if err != io.EOF && !c.IsClosed() {
 					c.config.Logger.Errorf("Failed to decode message: %v", err)

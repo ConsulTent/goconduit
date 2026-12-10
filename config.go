@@ -1,4 +1,4 @@
-package conduit
+package goconduit
 
 import "time"
 
@@ -24,7 +24,7 @@ type ServerConfig struct {
 //
 // Example usage:
 //
-//	cfg := conduit.DefaultServerConfig("/tmp/app.sock")
+//	cfg := goconduit.DefaultServerConfig("/tmp/app.sock")
 //	s := server.NewServer(cfg)
 func DefaultServerConfig(socketPath string) *ServerConfig {
 	return &ServerConfig{
@@ -61,7 +61,7 @@ type ClientConfig struct {
 //
 // Example usage:
 //
-//	cfg := conduit.DefaultClientConfig("/tmp/app.sock")
+//	cfg := goconduit.DefaultClientConfig("/tmp/app.sock")
 //	c := client.NewClient(cfg)
 //	if err := c.Connect(); err != nil { ... }
 func DefaultClientConfig(socketPath string) *ClientConfig {

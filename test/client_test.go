@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/crazywolf132/conduit"
-	"github.com/crazywolf132/conduit/client"
-	"github.com/crazywolf132/conduit/server"
+	"github.com/ConsulTent/goconduit"
+	"github.com/ConsulTent/goconduit/client"
+	"github.com/ConsulTent/goconduit/server"
 )
 
 // TestClientServerInteraction tests a simple interaction between client and server.
@@ -16,12 +16,12 @@ func TestClientServerInteraction(t *testing.T) {
 	socketPath := "/tmp/conduit_test.sock"
 	defer os.RemoveAll(socketPath)
 
-	serverCfg := conduit.DefaultServerConfig(socketPath)
-	serverCfg.Logger = conduit.NewLogger(conduit.LogError, nil) // silent for test
+	serverCfg := goconduit.DefaultServerConfig(socketPath)
+	serverCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil) // silent for test
 	srv := server.NewServer(serverCfg)
 
 	// server handler echoes back messages of type "echo"
-	srv.Handle("echo", func(conn *server.Connection, msg *conduit.Message) error {
+	srv.Handle("echo", func(conn *server.Connection, msg *goconduit.Message) error {
 		var payload string
 		if err := msg.UnmarshalPayload(&payload); err != nil {
 			return err
@@ -34,12 +34,12 @@ func TestClientServerInteraction(t *testing.T) {
 	}
 	defer srv.Stop()
 
-	clientCfg := conduit.DefaultClientConfig(socketPath)
-	clientCfg.Logger = conduit.NewLogger(conduit.LogError, nil) // silent for test
+	clientCfg := goconduit.DefaultClientConfig(socketPath)
+	clientCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil) // silent for test
 	c := client.NewClient(clientCfg)
 
 	received := make(chan string, 1)
-	c.Handle("echo_response", func(_ *client.Client, msg *conduit.Message) error {
+	c.Handle("echo_response", func(_ *client.Client, msg *goconduit.Message) error {
 		var resp string
 		if err := msg.UnmarshalPayload(&resp); err != nil {
 			return err
@@ -70,8 +70,8 @@ func TestClientServerInteraction(t *testing.T) {
 
 // TestClientNotConnected ensures sending before connecting returns an error.
 func TestClientNotConnected(t *testing.T) {
-	cfg := conduit.DefaultClientConfig("/tmp/does_not_exist.sock")
-	cfg.Logger = conduit.NewLogger(conduit.LogError, nil)
+	cfg := goconduit.DefaultClientConfig("/tmp/does_not_exist.sock")
+	cfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
 	c := client.NewClient(cfg)
 
 	if err := c.Send("test", "payload"); err == nil {
@@ -84,11 +84,11 @@ func TestClientReconnect(t *testing.T) {
 	socketPath := "/tmp/conduit_reconnect_test.sock"
 	defer os.RemoveAll(socketPath)
 
-	serverCfg := conduit.DefaultServerConfig(socketPath)
-	serverCfg.Logger = conduit.NewLogger(conduit.LogError, nil)
+	serverCfg := goconduit.DefaultServerConfig(socketPath)
+	serverCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
 	srv := server.NewServer(serverCfg)
 
-	srv.Handle("test", func(conn *server.Connection, msg *conduit.Message) error {
+	srv.Handle("test", func(conn *server.Connection, msg *goconduit.Message) error {
 		return conn.Send("test_response", "ok")
 	})
 
@@ -96,14 +96,14 @@ func TestClientReconnect(t *testing.T) {
 		t.Fatalf("Failed to start server: %v", err)
 	}
 
-	clientCfg := conduit.DefaultClientConfig(socketPath)
-	clientCfg.Logger = conduit.NewLogger(conduit.LogError, nil)
+	clientCfg := goconduit.DefaultClientConfig(socketPath)
+	clientCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
 	clientCfg.Reconnect = true
 	clientCfg.ReconnectDelay = 100 * time.Millisecond
 	c := client.NewClient(clientCfg)
 
 	received := make(chan string, 1)
-	c.Handle("test_response", func(_ *client.Client, msg *conduit.Message) error {
+	c.Handle("test_response", func(_ *client.Client, msg *goconduit.Message) error {
 		var resp string
 		if err := msg.UnmarshalPayload(&resp); err != nil {
 			return err
@@ -124,7 +124,7 @@ func TestClientReconnect(t *testing.T) {
 
 	// Restart the server to simulate server coming back online
 	srv = server.NewServer(serverCfg)
-	srv.Handle("test", func(conn *server.Connection, msg *conduit.Message) error {
+	srv.Handle("test", func(conn *server.Connection, msg *goconduit.Message) error {
 		return conn.Send("test_response", "ok_reconnected")
 	})
 	if err := srv.Start(); err != nil {
@@ -154,8 +154,8 @@ func TestClientReconnect(t *testing.T) {
 
 // TestClientContext tests that setting context on the client works as expected.
 func TestClientContext(t *testing.T) {
-	cfg := conduit.DefaultClientConfig("/tmp/does_not_exist.sock")
-	cfg.Logger = conduit.NewLogger(conduit.LogError, nil)
+	cfg := goconduit.DefaultClientConfig("/tmp/does_not_exist.sock")
+	cfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
 	c := client.NewClient(cfg)
 
 	c.SetContext("user_id", 42)
@@ -177,13 +177,13 @@ func TestConnectionLimitsArePerMessage(t *testing.T) {
 	socketPath := "/tmp/conduit_limits_test.sock"
 	defer os.RemoveAll(socketPath)
 
-	serverCfg := conduit.DefaultServerConfig(socketPath)
-	serverCfg.Logger = conduit.NewLogger(conduit.LogError, nil)
+	serverCfg := goconduit.DefaultServerConfig(socketPath)
+	serverCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
 	serverCfg.ReadTimeout = 100 * time.Millisecond
 	serverCfg.MaxMessageSize = 16 * 1024
 	srv := server.NewServer(serverCfg)
 
-	srv.Handle("echo", func(conn *server.Connection, msg *conduit.Message) error {
+	srv.Handle("echo", func(conn *server.Connection, msg *goconduit.Message) error {
 		var payload string
 		if err := msg.UnmarshalPayload(&payload); err != nil {
 			return err
@@ -196,15 +196,15 @@ func TestConnectionLimitsArePerMessage(t *testing.T) {
 	}
 	defer srv.Stop()
 
-	clientCfg := conduit.DefaultClientConfig(socketPath)
-	clientCfg.Logger = conduit.NewLogger(conduit.LogError, nil)
+	clientCfg := goconduit.DefaultClientConfig(socketPath)
+	clientCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
 	clientCfg.ReadTimeout = 100 * time.Millisecond
 	clientCfg.MaxMessageSize = 16 * 1024
 	clientCfg.Reconnect = false // a dropped connection must fail the test, not be reconnected
 	c := client.NewClient(clientCfg)
 
 	received := make(chan string, 1)
-	c.Handle("echo_response", func(_ *client.Client, msg *conduit.Message) error {
+	c.Handle("echo_response", func(_ *client.Client, msg *goconduit.Message) error {
 		var resp string
 		if err := msg.UnmarshalPayload(&resp); err != nil {
 			return err

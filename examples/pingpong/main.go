@@ -7,22 +7,22 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/crazywolf132/conduit"
-	"github.com/crazywolf132/conduit/client"
-	"github.com/crazywolf132/conduit/server"
+	"github.com/ConsulTent/goconduit"
+	"github.com/ConsulTent/goconduit/client"
+	"github.com/ConsulTent/goconduit/server"
 )
 
 const socketPath = "/tmp/pingpong.sock"
 
 // runServer starts a simple server that responds to "ping" messages with "pong".
 func runServer() error {
-	cfg := conduit.DefaultServerConfig(socketPath)
-	cfg.Logger = conduit.NewLogger(conduit.LogInfo, os.Stdout)
+	cfg := goconduit.DefaultServerConfig(socketPath)
+	cfg.Logger = goconduit.NewLogger(goconduit.LogInfo, os.Stdout)
 
 	s := server.NewServer(cfg)
 
 	// Handle "ping" messages by replying with "pong".
-	s.Handle("ping", func(conn *server.Connection, msg *conduit.Message) error {
+	s.Handle("ping", func(conn *server.Connection, msg *goconduit.Message) error {
 		return conn.Send("pong", "pong")
 	})
 
@@ -40,13 +40,13 @@ func runServer() error {
 
 // runClient connects to the server, sends a "ping" message and prints any "pong" responses.
 func runClient() error {
-	cfg := conduit.DefaultClientConfig(socketPath)
-	cfg.Logger = conduit.NewLogger(conduit.LogInfo, os.Stdout)
+	cfg := goconduit.DefaultClientConfig(socketPath)
+	cfg.Logger = goconduit.NewLogger(goconduit.LogInfo, os.Stdout)
 
 	c := client.NewClient(cfg)
 
 	// Handle "pong" responses from server
-	c.Handle("pong", func(_ *client.Client, msg *conduit.Message) error {
+	c.Handle("pong", func(_ *client.Client, msg *goconduit.Message) error {
 		var response string
 		if err := msg.UnmarshalPayload(&response); err != nil {
 			return err

@@ -1,10 +1,12 @@
-# Conduit 🚀
+# GoConduit 🚀
+
+> **Fork notice:** This is ConsulTent's independent fork of [binbandit/conduit](https://github.com/binbandit/conduit), and it doesn't track upstream. It's AI-driven: changes are developed with AI coding agents.
 
 > "Because life's too short for complicated socket programming!" 
 
 **Effortless, High-Performance Unix Socket Communication for Go**
 
-Ever tried to get two processes to talk to each other and ended up feeling like you're herding cats? 🐱 We've been there! That's why we created Conduit – your friendly neighborhood Unix socket library that makes inter-process communication as easy as sending a text message. 
+Ever tried to get two processes to talk to each other and ended up feeling like you're herding cats? 🐱 We've been there! That's why we created GoConduit – your friendly neighborhood Unix socket library that makes inter-process communication as easy as sending a text message. 
 
 ## 🤔 The Problem
 
@@ -12,9 +14,9 @@ Picture this: You've got multiple Go services running on the same machine, all t
 
 ## 💡 The Solution
 
-Enter Conduit! It's like having a magical pipe that connects your processes, but without the plumbing nightmares. Using Unix domain sockets (fancy term for "really fast local communication"), Conduit lets your programs chat with each other at lightning speed. ⚡
+Enter GoConduit! It's like having a magical pipe that connects your processes, but without the plumbing nightmares. Using Unix domain sockets (fancy term for "really fast local communication"), GoConduit lets your programs chat with each other at lightning speed. ⚡
 
-## ✨ Why Developers Love Conduit
+## ✨ Why Developers Love GoConduit
 
 - **🎯 Simple but Powerful:** Like a Swiss Army knife that you can actually figure out how to use
 - **🔄 Bi-Directional Chat:** Programs can gossip back and forth, just like your favorite messaging app
@@ -27,7 +29,7 @@ Enter Conduit! It's like having a magical pipe that connects your processes, but
 
 ### Installation
 ```bash
-go get github.com/crazywolf132/conduit   # Your journey begins here!
+go get github.com/ConsulTent/goconduit   # Your journey begins here!
 ```
 
 ### The "Hello World" of Socket Communication
@@ -39,9 +41,10 @@ package main
 import (
     "context"
     "fmt"
+    "os"
     "os/signal"
-    "github.com/crazywolf132/conduit"
-    "github.com/crazywolf132/conduit/server"
+    "github.com/ConsulTent/goconduit"
+    "github.com/ConsulTent/goconduit/server"
 )
 
 func main() {
@@ -49,11 +52,11 @@ func main() {
     ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
     defer stop()
 
-    cfg := conduit.DefaultServerConfig("/tmp/app.sock")
+    cfg := goconduit.DefaultServerConfig("/tmp/app.sock")
     s := server.NewServer(cfg)
 
     // Define a handler for the "greeting" message type
-    s.Handle("greeting", func(conn *server.Connection, msg *conduit.Message) error {
+    s.Handle("greeting", func(conn *server.Connection, msg *goconduit.Message) error {
         var greeting string
         if err := msg.UnmarshalPayload(&greeting); err != nil {
             return err
@@ -80,21 +83,23 @@ package main
 
 import (
     "fmt"
-    "github.com/crazywolf132/conduit"
-    "github.com/crazywolf132/conduit/client"
+    "github.com/ConsulTent/goconduit"
+    "github.com/ConsulTent/goconduit/client"
 )
 
 func main() {
-    cfg := conduit.DefaultClientConfig("/tmp/app.sock")
+    cfg := goconduit.DefaultClientConfig("/tmp/app.sock")
     c := client.NewClient(cfg)
 
     // Print responses from the server
-    c.Handle("greeting", func(_ *client.Client, msg *conduit.Message) error {
+    done := make(chan struct{})
+    c.Handle("greeting", func(_ *client.Client, msg *goconduit.Message) error {
         var response string
         if err := msg.UnmarshalPayload(&response); err != nil {
             return err
         }
         fmt.Println("Received:", response)
+        close(done)
         return nil
     })
 
@@ -105,9 +110,12 @@ func main() {
     defer c.Close()
 
     // Say hello
-    if err := c.Send("greeting", "Hello, Conduit!"); err != nil {
+    if err := c.Send("greeting", "Hello, GoConduit!"); err != nil {
         panic(err)
     }
+
+    // Wait for the reply
+    <-done
 }
 ```
 
@@ -127,12 +135,10 @@ const (
 ### 🎭 Error Handling (Because Things Happen)
 ```go
 // Client-side error handling (with style!)
-if err := client.Send("command", cmd); err != nil {
+if err := c.Send("command", cmd); err != nil {
     switch {
-    case errors.Is(err, conduit.ErrConnectionClosed):
+    case errors.Is(err, client.ErrNotConnected):
         // Connection went on vacation 🏖️
-    case errors.Is(err, conduit.ErrTimeout):
-        // Time moves slower than your grandmother's internet
     default:
         // Something unexpected happened 🤷
     }
@@ -159,7 +165,7 @@ if err := client.Send("command", cmd); err != nil {
 A: Faster than your coffee break! We're talking 2-3x quicker than TCP/IP for local chats. Sub-millisecond latency that would make The Flash jealous.
 
 **Q: Can it handle big messages?**
-A: Up to 10MB by default - that's like 5,000 pages of text! Need more? Just adjust the `MaxMessageSize`. But remember, bigger isn't always better!
+A: Up to 32MB by default - that's like 16,000 pages of text! Need more? Just adjust the `MaxMessageSize`. But remember, bigger isn't always better!
 
 ### 🏢 Enterprise Stuff
 
@@ -171,16 +177,19 @@ A: We've got your back! While it's open-source (free as in both beer AND speech 
 
 ## 🤝 Join the Fun!
 
-- 📚 [Docs](https://godoc.org/github.com/crazywolf132/conduit) (Actually readable!)
-- 🐛 [Issues](https://github.com/crazywolf132/conduit/issues) (Found a bug? Let's squash it!)
+- 📚 [Docs](https://godoc.org/github.com/ConsulTent/goconduit) (Actually readable!)
+- 🐛 [Issues](https://github.com/ConsulTent/goconduit/issues) (Found a bug? Let's squash it!)
 
 ## 📜 License
 
-MIT License - Free as a bird! Use it, break it, fix it, share it... just don't blame us if your cat videos app goes viral! 
+MIT. See [LICENSE](LICENSE).
+
+- Copyright (c) 2024 Brayden Moon: original author ([binbandit/conduit](https://github.com/binbandit/conduit))
+- Copyright (c) 2026 ConsulTent Pte. Ltd.: fork changes
 
 ## 🤝 Contributing
 
-Got ideas? We love ideas! Whether you're fixing typos or adding killer features, we're here for it. Join our merry band of socket enthusiasts and help make Conduit even more awesome! 
+Got ideas? We love ideas! Whether you're fixing typos or adding killer features, we're here for it. Join our merry band of socket enthusiasts and help make GoConduit even more awesome! 
 
 ---
 
