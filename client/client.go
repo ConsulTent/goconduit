@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"sync"
 	"time"
@@ -25,6 +26,7 @@ type Handler func(*Client, *goconduit.Message) error
 // JSON-encoded messages and optionally reconnecting on connection loss.
 type Client struct {
 	config    *goconduit.ClientConfig
+	logger    *slog.Logger
 	conn      net.Conn
 	handlers  map[string]Handler
 	mu        sync.RWMutex
@@ -42,8 +44,13 @@ func NewClient(config *goconduit.ClientConfig) *Client {
 	if config == nil {
 		panic("config cannot be nil")
 	}
+	logger := config.Logger
+	if config.Logger == nil {
+		logger = slog.Default()
+	}
 	return &Client{
 		config:   config,
+		logger:   logger,
 		handlers: make(map[string]Handler),
 		done:     make(chan struct{}),
 		context:  make(map[string]interface{}),
@@ -68,7 +75,7 @@ func (c *Client) Connect() error {
 	c.conn = conn
 	c.mu.Unlock()
 
-	c.config.Logger.Infof("Connected to server at %s", c.config.SocketPath)
+	c.logger.Info("connected to server", "path", c.config.SocketPath)
 
 	go c.handleMessages(conn)
 	return nil
@@ -86,7 +93,7 @@ func (c *Client) ConnectWithRetry() error {
 			return err
 		}
 
-		c.config.Logger.Warnf("Failed to connect, retrying in %v...", c.config.ReconnectDelay)
+		c.logger.Warn("failed to connect, retrying", "delay", c.config.ReconnectDelay)
 		select {
 		case <-c.done:
 			return ErrClientClosed
@@ -108,7 +115,7 @@ func (c *Client) Close() error {
 			c.conn = nil
 		}
 		c.mu.Unlock()
-		c.config.Logger.Info("Client closed")
+		c.logger.Info("client closed")
 	})
 	return err
 }
@@ -149,12 +156,12 @@ func (c *Client) Send(msgType string, payload interface{}) error {
 func (c *Client) handleMessages(conn net.Conn) {
 	defer func() {
 		if c.config.Reconnect && !c.IsClosed() {
-			c.config.Logger.Info("Connection lost, attempting to reconnect...")
+			c.logger.Info("connection lost, attempting to reconnect")
 			c.mu.Lock()
 			c.conn = nil
 			c.mu.Unlock()
 			if err := c.ConnectWithRetry(); err != nil {
-				c.config.Logger.Errorf("Failed to reconnect: %v", err)
+				c.logger.Error("failed to reconnect", "err", err)
 			}
 		}
 	}()
@@ -182,7 +189,7 @@ func (c *Client) handleMessages(conn net.Conn) {
 			var msg goconduit.Message
 			if err := decoder.Decode(&msg); err != nil {
 				if err != io.EOF && !c.IsClosed() {
-					c.config.Logger.Errorf("Failed to decode message: %v", err)
+					c.logger.Error("failed to decode message", "err", err)
 				}
 				return
 			}
@@ -192,12 +199,12 @@ func (c *Client) handleMessages(conn net.Conn) {
 			c.mu.RUnlock()
 
 			if !exists {
-				c.config.Logger.Warnf("No handler for message type '%s'", msg.Type)
+				c.logger.Warn("no handler for message type", "type", msg.Type)
 				continue
 			}
 
 			if err := handler(c, &msg); err != nil {
-				c.config.Logger.Errorf("Handler error for message type '%s': %v", msg.Type, err)
+				c.logger.Error("handler error", "type", msg.Type, "err", err)
 			}
 		}
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -25,7 +26,7 @@ type ChatMessage struct {
 // runServer runs a simple chat server that broadcasts messages to all connected clients.
 func runServer() error {
 	config := goconduit.DefaultServerConfig(socketPath)
-	config.Logger = goconduit.NewLogger(goconduit.LogDebug, os.Stdout)
+	config.Logger = slog.New(slog.NewTextHandler(os.Stdout, nil))
 
 	s := server.NewServer(config)
 
@@ -59,7 +60,7 @@ func runServer() error {
 // and sends user input as chat messages.
 func runClient(username string) error {
 	config := goconduit.DefaultClientConfig(socketPath)
-	config.Logger = goconduit.NewLogger(goconduit.LogInfo, os.Stdout)
+	config.Logger = slog.New(slog.NewTextHandler(os.Stdout, nil))
 	config.Reconnect = true
 	config.ReconnectDelay = 5 * time.Second
 

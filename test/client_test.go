@@ -1,6 +1,7 @@
 package test
 
 import (
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -17,7 +18,7 @@ func TestClientServerInteraction(t *testing.T) {
 	defer os.RemoveAll(socketPath)
 
 	serverCfg := goconduit.DefaultServerConfig(socketPath)
-	serverCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil) // silent for test
+	serverCfg.Logger = slog.New(slog.DiscardHandler) // silent for test
 	srv := server.NewServer(serverCfg)
 
 	// server handler echoes back messages of type "echo"
@@ -35,7 +36,7 @@ func TestClientServerInteraction(t *testing.T) {
 	defer srv.Stop()
 
 	clientCfg := goconduit.DefaultClientConfig(socketPath)
-	clientCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil) // silent for test
+	clientCfg.Logger = slog.New(slog.DiscardHandler) // silent for test
 	c := client.NewClient(clientCfg)
 
 	received := make(chan string, 1)
@@ -71,7 +72,7 @@ func TestClientServerInteraction(t *testing.T) {
 // TestClientNotConnected ensures sending before connecting returns an error.
 func TestClientNotConnected(t *testing.T) {
 	cfg := goconduit.DefaultClientConfig("/tmp/does_not_exist.sock")
-	cfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
+	cfg.Logger = slog.New(slog.DiscardHandler)
 	c := client.NewClient(cfg)
 
 	if err := c.Send("test", "payload"); err == nil {
@@ -85,7 +86,7 @@ func TestClientReconnect(t *testing.T) {
 	defer os.RemoveAll(socketPath)
 
 	serverCfg := goconduit.DefaultServerConfig(socketPath)
-	serverCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
+	serverCfg.Logger = slog.New(slog.DiscardHandler)
 	srv := server.NewServer(serverCfg)
 
 	srv.Handle("test", func(conn *server.Connection, msg *goconduit.Message) error {
@@ -97,7 +98,7 @@ func TestClientReconnect(t *testing.T) {
 	}
 
 	clientCfg := goconduit.DefaultClientConfig(socketPath)
-	clientCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
+	clientCfg.Logger = slog.New(slog.DiscardHandler)
 	clientCfg.Reconnect = true
 	clientCfg.ReconnectDelay = 100 * time.Millisecond
 	c := client.NewClient(clientCfg)
@@ -155,7 +156,7 @@ func TestClientReconnect(t *testing.T) {
 // TestClientContext tests that setting context on the client works as expected.
 func TestClientContext(t *testing.T) {
 	cfg := goconduit.DefaultClientConfig("/tmp/does_not_exist.sock")
-	cfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
+	cfg.Logger = slog.New(slog.DiscardHandler)
 	c := client.NewClient(cfg)
 
 	c.SetContext("user_id", 42)
@@ -178,7 +179,7 @@ func TestConnectionLimitsArePerMessage(t *testing.T) {
 	defer os.RemoveAll(socketPath)
 
 	serverCfg := goconduit.DefaultServerConfig(socketPath)
-	serverCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
+	serverCfg.Logger = slog.New(slog.DiscardHandler)
 	serverCfg.ReadTimeout = 100 * time.Millisecond
 	serverCfg.MaxMessageSize = 16 * 1024
 	srv := server.NewServer(serverCfg)
@@ -197,7 +198,7 @@ func TestConnectionLimitsArePerMessage(t *testing.T) {
 	defer srv.Stop()
 
 	clientCfg := goconduit.DefaultClientConfig(socketPath)
-	clientCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
+	clientCfg.Logger = slog.New(slog.DiscardHandler)
 	clientCfg.ReadTimeout = 100 * time.Millisecond
 	clientCfg.MaxMessageSize = 16 * 1024
 	clientCfg.Reconnect = false // a dropped connection must fail the test, not be reconnected

@@ -2,6 +2,7 @@ package test
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net"
 	"os"
 	"testing"
@@ -18,7 +19,7 @@ func TestServerStartStop(t *testing.T) {
 	defer os.RemoveAll(socketPath)
 
 	cfg := goconduit.DefaultServerConfig(socketPath)
-	cfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
+	cfg.Logger = slog.New(slog.DiscardHandler)
 	s := server.NewServer(cfg)
 
 	if err := s.Start(); err != nil {
@@ -47,7 +48,7 @@ func TestServerBroadcast(t *testing.T) {
 	defer os.RemoveAll(socketPath)
 
 	serverCfg := goconduit.DefaultServerConfig(socketPath)
-	serverCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
+	serverCfg.Logger = slog.New(slog.DiscardHandler)
 	srv := server.NewServer(serverCfg)
 
 	// No special handler needed, we will broadcast manually.
@@ -57,7 +58,7 @@ func TestServerBroadcast(t *testing.T) {
 	defer srv.Stop()
 
 	clientCfg := goconduit.DefaultClientConfig(socketPath)
-	clientCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
+	clientCfg.Logger = slog.New(slog.DiscardHandler)
 
 	c1 := client.NewClient(clientCfg)
 	if err := c1.Connect(); err != nil {
@@ -124,7 +125,7 @@ func TestServerConnection(t *testing.T) {
 	defer os.RemoveAll(socketPath)
 
 	cfg := goconduit.DefaultServerConfig(socketPath)
-	cfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
+	cfg.Logger = slog.New(slog.DiscardHandler)
 	s := server.NewServer(cfg)
 
 	if err := s.Start(); err != nil {
@@ -147,7 +148,7 @@ func TestServerUnsupportedMessageType(t *testing.T) {
 	defer os.RemoveAll(socketPath)
 
 	cfg := goconduit.DefaultServerConfig(socketPath)
-	cfg.Logger = goconduit.NewLogger(goconduit.LogError, nil) // silent for tests
+	cfg.Logger = slog.New(slog.DiscardHandler) // silent for tests
 	s := server.NewServer(cfg)
 
 	if err := s.Start(); err != nil {
@@ -182,7 +183,7 @@ func TestServerContext(t *testing.T) {
 	defer os.RemoveAll(socketPath)
 
 	cfg := goconduit.DefaultServerConfig(socketPath)
-	cfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
+	cfg.Logger = slog.New(slog.DiscardHandler)
 	s := server.NewServer(cfg)
 
 	s.Handle("set_context", func(conn *server.Connection, msg *goconduit.Message) error {
@@ -204,7 +205,7 @@ func TestServerContext(t *testing.T) {
 	defer s.Stop()
 
 	clientCfg := goconduit.DefaultClientConfig(socketPath)
-	clientCfg.Logger = goconduit.NewLogger(goconduit.LogError, nil)
+	clientCfg.Logger = slog.New(slog.DiscardHandler)
 	c := client.NewClient(clientCfg)
 
 	received := make(chan string, 2)

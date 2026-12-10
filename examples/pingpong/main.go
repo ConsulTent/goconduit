@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -17,7 +18,7 @@ const socketPath = "/tmp/pingpong.sock"
 // runServer starts a simple server that responds to "ping" messages with "pong".
 func runServer() error {
 	cfg := goconduit.DefaultServerConfig(socketPath)
-	cfg.Logger = goconduit.NewLogger(goconduit.LogInfo, os.Stdout)
+	cfg.Logger = slog.New(slog.NewTextHandler(os.Stdout, nil))
 
 	s := server.NewServer(cfg)
 
@@ -41,7 +42,7 @@ func runServer() error {
 // runClient connects to the server, sends a "ping" message and prints any "pong" responses.
 func runClient() error {
 	cfg := goconduit.DefaultClientConfig(socketPath)
-	cfg.Logger = goconduit.NewLogger(goconduit.LogInfo, os.Stdout)
+	cfg.Logger = slog.New(slog.NewTextHandler(os.Stdout, nil))
 
 	c := client.NewClient(cfg)
 

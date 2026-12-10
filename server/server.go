@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"sync"
@@ -26,6 +27,7 @@ type Handler func(*Connection, *goconduit.Message) error
 // to all connected clients.
 type Server struct {
 	config    *goconduit.ServerConfig
+	logger    *slog.Logger
 	listener  net.Listener
 	handlers  map[string]Handler
 	mu        sync.RWMutex
@@ -61,8 +63,13 @@ func NewServer(config *goconduit.ServerConfig) *Server {
 	if config == nil {
 		panic("config cannot be nil")
 	}
+	logger := config.Logger
+	if config.Logger == nil {
+		logger = slog.Default()
+	}
 	return &Server{
 		config:   config,
+		logger:   logger,
 		handlers: make(map[string]Handler),
 		conns:    make(map[*Connection]struct{}),
 		done:     make(chan struct{}),
@@ -99,7 +106,7 @@ func (s *Server) Start() error {
 	}
 
 	s.listener = listener
-	s.config.Logger.Infof("Server started on %s", s.config.SocketPath)
+	s.logger.Info("server started", "path", s.config.SocketPath)
 
 	go s.acceptConnections()
 	return nil
@@ -137,7 +144,7 @@ func (s *Server) acceptConnections() {
 			case <-s.done:
 				return
 			default:
-				s.config.Logger.Errorf("Failed to accept connection: %v", err)
+				s.logger.Error("failed to accept connection", "err", err)
 				continue
 			}
 		}
@@ -154,7 +161,7 @@ func (s *Server) acceptConnections() {
 		s.conns[clientConn] = struct{}{}
 		s.mu.Unlock()
 
-		s.config.Logger.Infof("New connection established: %s", clientConn.id)
+		s.logger.Info("new connection established", "conn", clientConn.id)
 		go s.handleConnection(clientConn)
 	}
 }
@@ -165,7 +172,7 @@ func (s *Server) handleConnection(conn *Connection) {
 		s.mu.Lock()
 		delete(s.conns, conn)
 		s.mu.Unlock()
-		s.config.Logger.Infof("Connection closed: %s", conn.id)
+		s.logger.Info("connection closed", "conn", conn.id)
 	}()
 
 	limited := goconduit.NewLimitedReader(conn.conn, s.config.MaxMessageSize)
@@ -193,7 +200,7 @@ func (s *Server) handleConnection(conn *Connection) {
 			var msg goconduit.Message
 			if err := decoder.Decode(&msg); err != nil {
 				if err != io.EOF {
-					s.config.Logger.Errorf("Failed to decode message from %s: %v", conn.id, err)
+					s.logger.Error("failed to decode message", "conn", conn.id, "err", err)
 				}
 				return
 			}
@@ -203,12 +210,12 @@ func (s *Server) handleConnection(conn *Connection) {
 			s.mu.RUnlock()
 
 			if !exists {
-				s.config.Logger.Warnf("No handler for message type '%s' from %s", msg.Type, conn.id)
+				s.logger.Warn("no handler for message type", "type", msg.Type, "conn", conn.id)
 				continue
 			}
 
 			if err := handler(conn, &msg); err != nil {
-				s.config.Logger.Errorf("Handler error for message type '%s' from %s: %v", msg.Type, conn.id, err)
+				s.logger.Error("handler error", "type", msg.Type, "conn", conn.id, "err", err)
 			}
 		}
 	}
@@ -257,7 +264,7 @@ func (s *Server) Broadcast(msgType string, payload interface{}) error {
 
 	for conn := range s.conns {
 		if err := conn.Send(msg.Type, msg.Payload); err != nil {
-			s.config.Logger.Errorf("Failed to broadcast to %s: %v", conn.id, err)
+			s.logger.Error("failed to broadcast", "conn", conn.id, "err", err)
 		}
 	}
 
