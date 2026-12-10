@@ -167,42 +167,41 @@ func (c *Client) handleMessages(conn net.Conn) {
 	decoder := json.NewDecoder(limited)
 
 	for {
-		select {
-		case <-c.done:
+		if c.IsClosed() {
 			return
-		default:
-			// Per-message limits:
-			//  1. Reset the MaxMessageSize budget.
-			//  2. Block in More, with no deadline, until a message starts (idle conns stay open).
-			//  3. Give the rest of the message ReadTimeout.
-			// If More fails, Decode returns the same error.
-			limited.N = c.config.MaxMessageSize
-			conn.SetReadDeadline(time.Time{})
-			decoder.More()
-			if c.config.ReadTimeout > 0 {
-				conn.SetReadDeadline(time.Now().Add(c.config.ReadTimeout))
-			}
+		}
 
-			var msg goconduit.Message
-			if err := decoder.Decode(&msg); err != nil {
-				if err != io.EOF && !c.IsClosed() {
-					c.logger.Error("failed to decode message", "err", err)
-				}
-				return
-			}
+		// Per-message limits:
+		//  1. Reset the MaxMessageSize budget.
+		//  2. Block in More, with no deadline, until a message starts (idle conns stay open).
+		//  3. Give the rest of the message ReadTimeout.
+		// If More fails, Decode returns the same error.
+		limited.N = c.config.MaxMessageSize
+		conn.SetReadDeadline(time.Time{})
+		decoder.More()
+		if c.config.ReadTimeout > 0 {
+			conn.SetReadDeadline(time.Now().Add(c.config.ReadTimeout))
+		}
 
-			c.mu.RLock()
-			handler, exists := c.handlers[msg.Type]
-			c.mu.RUnlock()
-
-			if !exists {
-				c.logger.Warn("no handler for message type", "type", msg.Type)
-				continue
+		var msg goconduit.Message
+		if err := decoder.Decode(&msg); err != nil {
+			if err != io.EOF && !c.IsClosed() {
+				c.logger.Error("failed to decode message", "err", err)
 			}
+			return
+		}
 
-			if err := handler(c, &msg); err != nil {
-				c.logger.Error("handler error", "type", msg.Type, "err", err)
-			}
+		c.mu.RLock()
+		handler, exists := c.handlers[msg.Type]
+		c.mu.RUnlock()
+
+		if !exists {
+			c.logger.Warn("no handler for message type", "type", msg.Type)
+			continue
+		}
+
+		if err := handler(c, &msg); err != nil {
+			c.logger.Error("handler error", "type", msg.Type, "err", err)
 		}
 	}
 }
