@@ -63,12 +63,27 @@ func (c *Client) Connect() error {
 		return ErrClientClosed
 	}
 
+	// Dial outside any lock: net.Dial can block for the full connect
+	// timeout and must not serialize other client operations.
 	conn, err := net.Dial("unix", c.config.SocketPath)
 	if err != nil {
 		return fmt.Errorf("failed to connect to server: %w", err)
 	}
 
+	// exactly one live conn survives whichever goroutine wins the lock
 	c.mu.Lock()
+	if c.IsClosed() {
+		c.mu.Unlock()
+		conn.Close()
+		return ErrClientClosed
+	}
+	if c.conn != nil {
+		// A concurrent Connect won: the tracked conn stays live, this
+		// fresh conn is closed instead of leaked.
+		c.mu.Unlock()
+		conn.Close()
+		return nil
+	}
 	c.conn = conn
 	c.mu.Unlock()
 
