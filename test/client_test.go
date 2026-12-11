@@ -250,3 +250,67 @@ func TestConnectionLimitsArePerMessage(t *testing.T) {
 	case <-time.After(300 * time.Millisecond):
 	}
 }
+
+// TestConfigFrozenAtConstruction pins the freeze contract: mutating a
+// ServerConfig/ClientConfig after it has been passed to NewServer/NewClient
+// must not affect the constructed server or client.
+func TestConfigFrozenAtConstruction(t *testing.T) {
+	socketPath := filepath.Join(shortSocketDir(t), "t.sock")
+
+	serverCfg := goconduit.DefaultServerConfig(socketPath)
+	serverCfg.Logger = slog.New(slog.DiscardHandler)
+	serverCfg.MaxMessageSize = 16 * 1024
+
+	clientCfg := goconduit.DefaultClientConfig(socketPath)
+	clientCfg.Logger = slog.New(slog.DiscardHandler)
+	clientCfg.MaxMessageSize = 16 * 1024
+	clientCfg.Reconnect = false // a dropped connection must fail the test, not be reconnected
+
+	srv := server.NewServer(serverCfg)
+	srv.Handle("echo", func(conn *server.Connection, msg *goconduit.Message) error {
+		var payload string
+		if err := msg.UnmarshalPayload(&payload); err != nil {
+			return err
+		}
+		return conn.Send("echo_response", payload)
+	})
+	if err := srv.Start(); err != nil {
+		t.Fatalf("Failed to start server: %v", err)
+	}
+	defer srv.Stop()
+
+	c := client.NewClient(clientCfg)
+
+	received := make(chan string, 1)
+	c.Handle("echo_response", func(_ *client.Client, msg *goconduit.Message) error {
+		var resp string
+		if err := msg.UnmarshalPayload(&resp); err != nil {
+			return err
+		}
+		received <- resp
+		return nil
+	})
+
+	if err := c.Connect(); err != nil {
+		t.Fatalf("Client failed to connect: %v", err)
+	}
+	defer c.Close()
+
+	// Construction freeze point passed: mutate both configs post-construction.
+	serverCfg.MaxMessageSize = 16
+	clientCfg.MaxMessageSize = 16
+
+	payload := strings.Repeat("x", 15*1024)
+	if err := c.Send("echo", payload); err != nil {
+		t.Fatalf("Failed to send 15KB message: %v", err)
+	}
+
+	select {
+	case resp := <-received:
+		if resp != payload {
+			t.Errorf("Unexpected echo response length: got %d bytes, want %d", len(resp), len(payload))
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("Timeout waiting for echo of 15KB message: config mutated after construction took effect")
+	}
+}

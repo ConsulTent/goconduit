@@ -93,8 +93,11 @@ func NewServer(config *goconduit.ServerConfig) *Server {
 	if config.Logger == nil {
 		logger = slog.Default()
 	}
+	// Freeze the config: later mutations of the caller's struct must not
+	// affect this server (the read loops read it per message).
+	cfg := *config
 	return &Server{
-		config:   config,
+		config:   &cfg,
 		logger:   logger,
 		handlers: make(map[string]Handler),
 		conns:    make(map[*Connection]struct{}),

@@ -34,6 +34,7 @@ There's no Makefile or linter config. CI (`.github/workflows/release.yml`) is a 
 ## Non-obvious behavior
 
 - **The server and client read loops must stay in sync.** Before each `Decode`, both `handleConnection` and `handleMessages` refill the per-message budget by assigning `limited.N = MaxMessageSize` on their per-connection `io.LimitedReader`, clear the read deadline, and block in `decoder.More()`. That's how `MaxMessageSize` and `ReadTimeout` end up applying per message while idle connections stay open.
+- **Config is frozen at construction** — mutating the passed `ServerConfig`/`ClientConfig` afterwards has no effect.
 
 ## Tests
 

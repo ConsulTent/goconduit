@@ -48,8 +48,11 @@ func NewClient(config *goconduit.ClientConfig) *Client {
 	if config.Logger == nil {
 		logger = slog.Default()
 	}
+	// Freeze the config: later mutations of the caller's struct must not
+	// affect this client (the read loop reads it per message).
+	cfg := *config
 	return &Client{
-		config:   config,
+		config:   &cfg,
 		logger:   logger,
 		handlers: make(map[string]Handler),
 		done:     make(chan struct{}),

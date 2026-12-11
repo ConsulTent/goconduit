@@ -7,6 +7,8 @@ import (
 
 // ServerConfig holds configuration options for the server.
 //
+// The configuration must not be modified after being passed to NewServer/NewClient; changes have no effect.
+//
 // Fields:
 //   - SocketPath: Filesystem path to the Unix domain socket.
 //   - SocketPermissions: Filesystem permissions for the socket file.
@@ -41,6 +43,8 @@ func DefaultServerConfig(socketPath string) *ServerConfig {
 }
 
 // ClientConfig holds configuration options for the client.
+//
+// The configuration must not be modified after being passed to NewServer/NewClient; changes have no effect.
 //
 // Fields:
 //   - SocketPath: Filesystem path to the Unix domain socket the client connects to.
