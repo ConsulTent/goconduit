@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"runtime"
 	"sync"
 	"time"
 
@@ -97,10 +98,13 @@ func (s *Server) Start() error {
 		return fmt.Errorf("failed to start server: %w", err)
 	}
 
-	// Apply permissions to the socket file
-	if err := os.Chmod(s.config.SocketPath, os.FileMode(s.config.SocketPermissions)); err != nil {
-		listener.Close()
-		return fmt.Errorf("failed to set socket permissions: %w", err)
+	// Apply permissions to the socket file (POSIX-only; skipped on Windows,
+	// where protection comes from directory ACLs).
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(s.config.SocketPath, os.FileMode(s.config.SocketPermissions)); err != nil {
+			listener.Close()
+			return fmt.Errorf("failed to set socket permissions: %w", err)
+		}
 	}
 
 	s.listener = listener

@@ -10,6 +10,7 @@ import (
 // Fields:
 //   - SocketPath: Filesystem path to the Unix domain socket.
 //   - SocketPermissions: Filesystem permissions for the socket file.
+//     POSIX-only; ignored on Windows, where protection comes from directory ACLs.
 //   - Logger: A *slog.Logger for outputting server logs; nil resolves to slog.Default() at construction.
 //   - ReadTimeout: Maximum duration for reading a single message from a client.
 //   - WriteTimeout: Maximum duration for writing a single message to a client.
