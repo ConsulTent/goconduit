@@ -190,7 +190,7 @@ func (s *Server) Start() error {
 	case <-s.done:
 		s.mu.Unlock()
 		if closeErr := listener.Close(); closeErr != nil {
-			s.config.Logger.Error("failed to close listener after stop", "err", closeErr)
+			s.logger.Error("failed to close listener after stop", "err", closeErr)
 		}
 		return fmt.Errorf("%w: called after Stop", ErrServerStopped)
 	default:
