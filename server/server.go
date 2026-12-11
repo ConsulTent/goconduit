@@ -10,6 +10,7 @@ import (
 	"os"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -26,6 +27,10 @@ var ErrSocketInUse = errors.New("socket path is served by a live server")
 // stopped. Callers can test for it with errors.Is to distinguish a refused
 // start from other failures.
 var ErrServerStopped = errors.New("server already stopped")
+
+// connSeq makes connection IDs unique within the process: a time-based ID
+// can repeat for connections accepted within the same clock tick.
+var connSeq atomic.Uint64
 
 // wsaECONNREFUSED is the typed errno the Windows network stack actually
 // returns for a refused connect. syscall.ECONNREFUSED compiles on windows
@@ -372,5 +377,5 @@ func (c *Connection) ID() string {
 }
 
 func generateConnID() string {
-	return fmt.Sprintf("conn_%d", time.Now().UnixNano())
+	return fmt.Sprintf("conn_%d_%d", os.Getpid(), connSeq.Add(1))
 }

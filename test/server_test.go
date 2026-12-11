@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -343,4 +344,69 @@ func TestServerUnsupportedMessageType(t *testing.T) {
 
 	// There's no direct assertion here since we rely on logging.
 	// In a more advanced setup, you could provide a custom logger to check for expected warnings.
+}
+
+// TestConnectionIDsUnique pins the collision-safe connection ID contract:
+// IDs handed out within one process are pairwise unique and carry the conn_
+// prefix (regression: the previous UnixNano-based IDs could collide for
+// connections accepted within the same clock tick).
+func TestConnectionIDsUnique(t *testing.T) {
+	socketPath := filepath.Join(shortSocketDir(t), "t.sock")
+
+	cfg := goconduit.DefaultServerConfig(socketPath)
+	cfg.Logger = slog.New(slog.DiscardHandler)
+	s := server.NewServer(cfg)
+
+	const count = 50
+	ids := make(chan string, count)
+	s.Handle("ping", func(conn *server.Connection, _ *goconduit.Message) error {
+		ids <- conn.ID()
+		return nil
+	})
+
+	if err := s.Start(); err != nil {
+		t.Fatalf("Failed to start server: %v", err)
+	}
+	defer s.Stop()
+
+	conns := make([]net.Conn, 0, count)
+	defer func() {
+		for _, c := range conns {
+			c.Close()
+		}
+	}()
+
+	msg, err := goconduit.NewMessage("ping", "hi")
+	if err != nil {
+		t.Fatalf("Failed to create message: %v", err)
+	}
+	for i := 0; i < count; i++ {
+		c, err := net.Dial("unix", socketPath)
+		if err != nil {
+			t.Fatalf("Failed to connect client %d: %v", i, err)
+		}
+		conns = append(conns, c)
+		if err := json.NewEncoder(c).Encode(msg); err != nil {
+			t.Fatalf("Failed to send on client %d: %v", i, err)
+		}
+	}
+
+	seen := make(map[string]struct{}, count)
+	for i := 0; i < count; i++ {
+		select {
+		case id := <-ids:
+			if !strings.HasPrefix(id, "conn_") {
+				t.Errorf("Connection ID %q missing conn_ prefix", id)
+			}
+			if _, dup := seen[id]; dup {
+				t.Errorf("Duplicate connection ID %q", id)
+			}
+			seen[id] = struct{}{}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("Timeout waiting for connection ID %d of %d", i+1, count)
+		}
+	}
+	if len(seen) != count {
+		t.Fatalf("Expected %d unique connection IDs, got %d", count, len(seen))
+	}
 }
