@@ -2,10 +2,24 @@ package test
 
 import (
 	"encoding/json"
+	"os"
 	"testing"
 
 	"github.com/ConsulTent/goconduit"
 )
+
+// shortSocketDir returns a SHORT-LIVED temp dir whose path stays under the
+// Windows AF_UNIX 108-byte sun_path cap: t.TempDir embeds the test name,
+// which long test names blow past. The dir is removed via t.Cleanup.
+func shortSocketDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "gocd")
+	if err != nil {
+		t.Fatalf("mkdirtemp: %v", err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return dir
+}
 
 func TestNewMessage(t *testing.T) {
 	payload := map[string]interface{}{

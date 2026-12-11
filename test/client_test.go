@@ -2,7 +2,7 @@ package test
 
 import (
 	"log/slog"
-	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,8 +14,7 @@ import (
 
 // TestClientServerInteraction tests a simple interaction between client and server.
 func TestClientServerInteraction(t *testing.T) {
-	socketPath := "/tmp/conduit_test.sock"
-	defer os.RemoveAll(socketPath)
+	socketPath := filepath.Join(shortSocketDir(t), "t.sock")
 
 	serverCfg := goconduit.DefaultServerConfig(socketPath)
 	serverCfg.Logger = slog.New(slog.DiscardHandler) // silent for test
@@ -82,8 +81,7 @@ func TestClientNotConnected(t *testing.T) {
 
 // TestClientReconnect tests that the client reconnects automatically if Reconnect is enabled.
 func TestClientReconnect(t *testing.T) {
-	socketPath := "/tmp/conduit_reconnect_test.sock"
-	defer os.RemoveAll(socketPath)
+	socketPath := filepath.Join(shortSocketDir(t), "t.sock")
 
 	serverCfg := goconduit.DefaultServerConfig(socketPath)
 	serverCfg.Logger = slog.New(slog.DiscardHandler)
@@ -123,6 +121,16 @@ func TestClientReconnect(t *testing.T) {
 		t.Fatalf("Failed to stop server: %v", err)
 	}
 
+	// Phase 1: wait (bounded) for the client to notice the drop before
+	// restarting the server, so the poll below can't pass on the old conn.
+	deadline := time.Now().Add(2 * time.Second)
+	for c.IsConnected() {
+		if time.Now().After(deadline) {
+			t.Fatal("Client still connected after server stopped")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
 	// Restart the server to simulate server coming back online
 	srv = server.NewServer(serverCfg)
 	srv.Handle("test", func(conn *server.Connection, msg *goconduit.Message) error {
@@ -133,8 +141,14 @@ func TestClientReconnect(t *testing.T) {
 	}
 	defer srv.Stop()
 
-	// The client should reconnect automatically
-	time.Sleep(500 * time.Millisecond) // wait for reconnection attempts
+	// Phase 2: wait (bounded) for the automatic reconnection before sending.
+	deadline = time.Now().Add(2 * time.Second)
+	for !c.IsConnected() {
+		if time.Now().After(deadline) {
+			t.Fatal("Client failed to reconnect after server restart")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 
 	// Send a message again
 	if err := c.Send("test", "ping"); err != nil {
@@ -159,8 +173,7 @@ func TestClientReconnect(t *testing.T) {
 //  3. A message too big for one decoder read, but under the limit, gets through.
 //  4. A message over MaxMessageSize is rejected.
 func TestConnectionLimitsArePerMessage(t *testing.T) {
-	socketPath := "/tmp/conduit_limits_test.sock"
-	defer os.RemoveAll(socketPath)
+	socketPath := filepath.Join(shortSocketDir(t), "t.sock")
 
 	serverCfg := goconduit.DefaultServerConfig(socketPath)
 	serverCfg.Logger = slog.New(slog.DiscardHandler)

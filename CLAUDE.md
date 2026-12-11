@@ -38,5 +38,7 @@ There's no Makefile or linter config. CI (`.github/workflows/release.yml`) is a 
 ## Tests
 
 - All tests are black-box in `package test` under `test/`. There are no `_test.go` files next to the source.
-- Every test uses its own hard-coded `/tmp/conduit_*.sock` path. Give a new test its own unique path so tests don't collide.
-- Tests silence logging with `cfg.Logger = slog.New(slog.DiscardHandler)`, and they synchronize with buffered channels plus `time.After` timeouts. Some, like reconnect and broadcast, rely on `time.Sleep`, so they can be timing-sensitive.
+- Tests that bind a socket get their path from the `shortSocketDir` helper (a short-lived temp dir + `t.sock`): Windows AF_UNIX caps `sun_path` at 108 bytes, and `t.TempDir` embeds the test name, which long test names blow past.
+- Tests silence logging with `cfg.Logger = slog.New(slog.DiscardHandler)`, and they synchronize with buffered channels plus `time.After` timeouts. The reconnect test polls `IsConnected` in two phases and the broadcast test retries `Broadcast` under a deadline (no sleeps).
+- `Start` skips the socket chmod on Windows: chmod is the POSIX access control; on Windows protection comes from directory ACLs.
+- Don't run `go test -race` on Windows: the race detector requires cgo and cannot build there.

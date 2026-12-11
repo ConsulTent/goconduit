@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -15,8 +16,7 @@ import (
 
 // TestServerStartStop tests that the server starts and stops cleanly.
 func TestServerStartStop(t *testing.T) {
-	socketPath := "/tmp/conduit_server_test.sock"
-	defer os.RemoveAll(socketPath)
+	socketPath := filepath.Join(shortSocketDir(t), "t.sock")
 
 	cfg := goconduit.DefaultServerConfig(socketPath)
 	cfg.Logger = slog.New(slog.DiscardHandler)
@@ -44,8 +44,7 @@ func TestServerStartStop(t *testing.T) {
 
 // TestServerBroadcast tests that the server can broadcast messages to all clients.
 func TestServerBroadcast(t *testing.T) {
-	socketPath := "/tmp/conduit_broadcast_test.sock"
-	defer os.RemoveAll(socketPath)
+	socketPath := filepath.Join(shortSocketDir(t), "t.sock")
 
 	serverCfg := goconduit.DefaultServerConfig(socketPath)
 	serverCfg.Logger = slog.New(slog.DiscardHandler)
@@ -92,37 +91,46 @@ func TestServerBroadcast(t *testing.T) {
 		return nil
 	})
 
-	// Give clients some time to set handlers
-	time.Sleep(100 * time.Millisecond)
+	// Broadcast until both clients receive the message, under a deadline. An
+	// early attempt can miss a client that is not yet in the server's conn
+	// set or has no handler registered yet; each retry re-snapshots the set.
+	var msg1, msg2 string
+	deadline := time.Now().Add(2 * time.Second)
+	for received1 != nil || received2 != nil {
+		if err := srv.Broadcast("announcement", "Hello, everyone!"); err != nil {
+			t.Fatalf("Failed to broadcast: %v", err)
+		}
 
-	// Broadcast message
-	if err := srv.Broadcast("announcement", "Hello, everyone!"); err != nil {
-		t.Fatalf("Failed to broadcast: %v", err)
+		select {
+		case msg := <-received1:
+			msg1 = msg
+			received1 = nil
+		case <-time.After(10 * time.Millisecond):
+		}
+
+		select {
+		case msg := <-received2:
+			msg2 = msg
+			received2 = nil
+		case <-time.After(10 * time.Millisecond):
+		}
+
+		if time.Now().After(deadline) {
+			t.Fatal("Timeout waiting for clients to receive broadcast")
+		}
 	}
 
-	select {
-	case msg := <-received1:
-		if msg != "Hello, everyone!" {
-			t.Errorf("Client1 expected 'Hello, everyone!', got '%s'", msg)
-		}
-	case <-time.After(time.Second):
-		t.Error("Timeout waiting for client1 to receive broadcast")
+	if msg1 != "Hello, everyone!" {
+		t.Errorf("Client1 expected 'Hello, everyone!', got '%s'", msg1)
 	}
-
-	select {
-	case msg := <-received2:
-		if msg != "Hello, everyone!" {
-			t.Errorf("Client2 expected 'Hello, everyone!', got '%s'", msg)
-		}
-	case <-time.After(time.Second):
-		t.Error("Timeout waiting for client2 to receive broadcast")
+	if msg2 != "Hello, everyone!" {
+		t.Errorf("Client2 expected 'Hello, everyone!', got '%s'", msg2)
 	}
 }
 
 // TestServerConnection tests if a client can connect to the server.
 func TestServerConnection(t *testing.T) {
-	socketPath := "/tmp/conduit_connection_test.sock"
-	defer os.RemoveAll(socketPath)
+	socketPath := filepath.Join(shortSocketDir(t), "t.sock")
 
 	cfg := goconduit.DefaultServerConfig(socketPath)
 	cfg.Logger = slog.New(slog.DiscardHandler)
@@ -144,8 +152,7 @@ func TestServerConnection(t *testing.T) {
 
 // TestServerUnsupportedMessageType tests that the server logs a warning when it receives a message type without a handler.
 func TestServerUnsupportedMessageType(t *testing.T) {
-	socketPath := "/tmp/conduit_unsupported_test.sock"
-	defer os.RemoveAll(socketPath)
+	socketPath := filepath.Join(shortSocketDir(t), "t.sock")
 
 	cfg := goconduit.DefaultServerConfig(socketPath)
 	cfg.Logger = slog.New(slog.DiscardHandler) // silent for tests
