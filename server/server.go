@@ -293,7 +293,16 @@ func (s *Server) handleConnection(conn *Connection) {
 
 			var msg goconduit.Message
 			if err := decoder.Decode(&msg); err != nil {
-				if err != io.EOF {
+				// Mirror the client's IsClosed guard: a decode error racing
+				// Stop (whose conn closes surface as decode errors) is
+				// expected shutdown noise, not a failure worth logging.
+				stopping := false
+				select {
+				case <-s.done:
+					stopping = true
+				default:
+				}
+				if err != io.EOF && !stopping {
 					s.logger.Error("failed to decode message", "conn", conn.id, "err", err)
 				}
 				return
