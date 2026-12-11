@@ -10,7 +10,11 @@ on:
 
 jobs:
   test-and-release:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -24,12 +28,16 @@ jobs:
         run: go test -v ./...
 
       - name: Run tests (classic encoding/json decoder)
-        run: GOEXPERIMENT=nojsonv2 go test -v ./...
+        env:
+          GOEXPERIMENT: nojsonv2
+        run: go test -v ./...
 
       - name: Run tests with race detector
+        if: matrix.os == 'ubuntu-latest'
         run: go test -race -count=1 ./test
 
       - name: Create Release
+        if: matrix.os == 'ubuntu-latest'
         uses: softprops/action-gh-release@v1
         with:
           tag_name: ${{ inputs.version }}
