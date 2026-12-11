@@ -22,6 +22,11 @@ import (
 // errors.Is to distinguish a refused start from other bind failures.
 var ErrSocketInUse = errors.New("socket path is served by a live server")
 
+// ErrServerStopped is returned by Start when the server has already been
+// stopped. Callers can test for it with errors.Is to distinguish a refused
+// start from other failures.
+var ErrServerStopped = errors.New("server already stopped")
+
 // wsaECONNREFUSED is the typed errno the Windows network stack actually
 // returns for a refused connect. syscall.ECONNREFUSED compiles on windows
 // but is an invented APPLICATION_ERROR constant that never matches a real
@@ -109,7 +114,17 @@ func (s *Server) Handle(msgType string, handler Handler) {
 // the path and returns an error wrapping ErrSocketInUse unless the failure is provably a
 // leftover from a crashed previous run (probe refused, or the path is missing or a plain
 // regular file), in which case the stale path is removed and the bind retried once.
+//
+// Start refuses with an error wrapping ErrServerStopped if the server has already been
+// stopped; it never silently re-listens after Stop.
 func (s *Server) Start() error {
+	// Cheap early-out: a stopped server must not touch the filesystem at all.
+	select {
+	case <-s.done:
+		return fmt.Errorf("%w: called after Stop", ErrServerStopped)
+	default:
+	}
+
 	listener, err := net.Listen("unix", s.config.SocketPath)
 	if err != nil {
 		// The bind failed. Probe the path before touching it: a live server
@@ -155,7 +170,26 @@ func (s *Server) Start() error {
 		}
 	}
 
-	s.listener = listener
+	// Critical section: Stop may fire while we were binding. Either we assign
+	// before Stop's read under the same mutex (Stop closes this listener), or
+	// we observe done closed here and close our own listener; the assignment
+	// after Stop's read is the leak window this check closes. The close error
+	// is only logged — the refusal error must win so errors.Is keeps matching
+	// ErrServerStopped. Close also unlinks the just-bound socket file, so no
+	// extra cleanup is needed.
+	s.mu.Lock()
+	select {
+	case <-s.done:
+		s.mu.Unlock()
+		if closeErr := listener.Close(); closeErr != nil {
+			s.config.Logger.Error("failed to close listener after stop", "err", closeErr)
+		}
+		return fmt.Errorf("%w: called after Stop", ErrServerStopped)
+	default:
+		s.listener = listener
+	}
+	s.mu.Unlock()
+
 	s.logger.Info("server started", "path", s.config.SocketPath)
 
 	go s.acceptConnections()

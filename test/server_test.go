@@ -289,6 +289,28 @@ func TestStartRecoversStaleSocketFile(t *testing.T) {
 	}
 }
 
+// TestStartAfterStopRefused pins the Start-after-Stop contract: a server
+// that has been stopped must refuse to start again with ErrServerStopped,
+// not silently re-listen on the socket path.
+func TestStartAfterStopRefused(t *testing.T) {
+	socketPath := filepath.Join(shortSocketDir(t), "t.sock")
+
+	cfg := goconduit.DefaultServerConfig(socketPath)
+	cfg.Logger = slog.New(slog.DiscardHandler)
+	s := server.NewServer(cfg)
+
+	if err := s.Start(); err != nil {
+		t.Fatalf("Failed to start server: %v", err)
+	}
+	if err := s.Stop(); err != nil {
+		t.Fatalf("Failed to stop server: %v", err)
+	}
+
+	if err := s.Start(); !errors.Is(err, server.ErrServerStopped) {
+		t.Fatalf("Expected ErrServerStopped from Start after Stop, got: %v", err)
+	}
+}
+
 // TestServerUnsupportedMessageType tests that the server logs a warning when it receives a message type without a handler.
 func TestServerUnsupportedMessageType(t *testing.T) {
 	socketPath := filepath.Join(shortSocketDir(t), "t.sock")
