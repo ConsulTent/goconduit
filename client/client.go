@@ -32,6 +32,8 @@ type Client struct {
 	mu        sync.RWMutex
 	done      chan struct{}
 	closeOnce sync.Once
+	// serializes writes on conn; Close does not take it — a close mid-Encode surfaces as a write error
+	writeMu sync.Mutex
 }
 
 // NewClient creates a new Unix domain socket client with the given configuration.
@@ -144,8 +146,9 @@ func (c *Client) Handle(msgType string, handler Handler) {
 // Returns ErrNotConnected if the client is not currently connected.
 func (c *Client) Send(msgType string, payload interface{}) error {
 	c.mu.RLock()
-	defer c.mu.RUnlock()
-	if c.conn == nil {
+	conn := c.conn
+	c.mu.RUnlock()
+	if conn == nil {
 		return ErrNotConnected
 	}
 
@@ -154,11 +157,14 @@ func (c *Client) Send(msgType string, payload interface{}) error {
 		return fmt.Errorf("failed to create message: %w", err)
 	}
 
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+
 	if c.config.WriteTimeout > 0 {
-		c.conn.SetWriteDeadline(time.Now().Add(c.config.WriteTimeout))
+		conn.SetWriteDeadline(time.Now().Add(c.config.WriteTimeout))
 	}
 
-	if err := json.NewEncoder(c.conn).Encode(msg); err != nil {
+	if err := json.NewEncoder(conn).Encode(msg); err != nil {
 		return fmt.Errorf("failed to send message: %w", err)
 	}
 

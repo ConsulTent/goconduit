@@ -63,6 +63,8 @@ type Connection struct {
 	done   chan struct{}
 	id     string
 	mu     sync.Mutex
+	// serializes writes on conn; Close does not take it — a close mid-Encode surfaces as a write error
+	writeMu sync.Mutex
 }
 
 // NewServer creates a new Server using the provided configuration.
@@ -279,6 +281,9 @@ func (c *Connection) Send(msgType string, payload interface{}) error {
 		return err
 	}
 
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+
 	if c.server.config.WriteTimeout > 0 {
 		c.conn.SetWriteDeadline(time.Now().Add(c.server.config.WriteTimeout))
 	}
@@ -309,10 +314,16 @@ func (s *Server) Broadcast(msgType string, payload interface{}) error {
 		return err
 	}
 
+	// Snapshot the connection set, then send outside the lock: each Send
+	// performs network I/O and must not run under s.mu.
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-
+	conns := make([]*Connection, 0, len(s.conns))
 	for conn := range s.conns {
+		conns = append(conns, conn)
+	}
+	s.mu.RUnlock()
+
+	for _, conn := range conns {
 		if err := conn.Send(msg.Type, msg.Payload); err != nil {
 			s.logger.Error("failed to broadcast", "conn", conn.id, "err", err)
 		}
