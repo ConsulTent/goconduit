@@ -2,6 +2,7 @@ package test
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net"
 	"os"
@@ -148,6 +149,144 @@ func TestServerConnection(t *testing.T) {
 	conn.Close() // close the connection immediately
 
 	// If we reached here, the server accepted the connection.
+}
+
+// TestStartRefusesLiveServerSocket pins the no-hijack contract: a second
+// server started on a live server's socket path must fail with ErrSocketInUse
+// and leave the running server intact and functional.
+func TestStartRefusesLiveServerSocket(t *testing.T) {
+	socketPath := filepath.Join(shortSocketDir(t), "t.sock")
+
+	serverCfgA := goconduit.DefaultServerConfig(socketPath)
+	serverCfgA.Logger = slog.New(slog.DiscardHandler)
+	srvA := server.NewServer(serverCfgA)
+	srvA.Handle("echo", func(conn *server.Connection, msg *goconduit.Message) error {
+		var payload string
+		if err := msg.UnmarshalPayload(&payload); err != nil {
+			return err
+		}
+		return conn.Send("echo_response", payload+"_response")
+	})
+	if err := srvA.Start(); err != nil {
+		t.Fatalf("Server A failed to start: %v", err)
+	}
+	defer srvA.Stop()
+
+	// Server B targets the same path while A is live. Its Start must refuse,
+	// not silently delete A's socket file and take over the path.
+	serverCfgB := goconduit.DefaultServerConfig(socketPath)
+	serverCfgB.Logger = slog.New(slog.DiscardHandler)
+	srvB := server.NewServer(serverCfgB)
+	if err := srvB.Start(); !errors.Is(err, server.ErrSocketInUse) {
+		t.Fatalf("Expected ErrSocketInUse from Start on a live server's path, got: %v", err)
+	}
+	srvB.Stop()
+
+	// A must still be functional after B's refused start.
+	clientCfg := goconduit.DefaultClientConfig(socketPath)
+	clientCfg.Logger = slog.New(slog.DiscardHandler)
+	c := client.NewClient(clientCfg)
+
+	received := make(chan string, 1)
+	c.Handle("echo_response", func(_ *client.Client, msg *goconduit.Message) error {
+		var resp string
+		if err := msg.UnmarshalPayload(&resp); err != nil {
+			return err
+		}
+		received <- resp
+		return nil
+	})
+
+	if err := c.Connect(); err != nil {
+		t.Fatalf("Client failed to connect to server A after B's refused start: %v", err)
+	}
+	defer c.Close()
+
+	if err := c.Send("echo", "hello"); err != nil {
+		t.Fatalf("Failed to send message to server A: %v", err)
+	}
+
+	select {
+	case resp := <-received:
+		if resp != "hello_response" {
+			t.Errorf("Expected 'hello_response', got '%s'", resp)
+		}
+	case <-time.After(time.Second):
+		t.Error("Timeout waiting for response from server A")
+	}
+}
+
+// TestStartRecoversStaleSocketFile pins the stale-socket recovery contract:
+// a socket file left behind by a crashed previous run must not prevent a new
+// server from binding the path and serving clients.
+func TestStartRecoversStaleSocketFile(t *testing.T) {
+	socketPath := filepath.Join(shortSocketDir(t), "t.sock")
+
+	// Dead socket fixture. A naive Listen+Close unlinks the file on BOTH
+	// platforms, so disable unlink-on-close first (type assertion is
+	// mandatory) and pin the leftover file on disk.
+	l, err := net.Listen("unix", socketPath)
+	if err != nil {
+		t.Fatalf("Failed to create dead socket fixture: %v", err)
+	}
+	ul, ok := l.(*net.UnixListener)
+	if !ok {
+		l.Close()
+		t.Fatalf("Expected *net.UnixListener, got %T", l)
+	}
+	ul.SetUnlinkOnClose(false)
+	ul.Close()
+
+	if _, err := os.Stat(socketPath); err != nil {
+		t.Fatalf("Stale socket fixture missing after close: %v", err)
+	}
+
+	cfg := goconduit.DefaultServerConfig(socketPath)
+	cfg.Logger = slog.New(slog.DiscardHandler)
+	s := server.NewServer(cfg)
+	s.Handle("echo", func(conn *server.Connection, msg *goconduit.Message) error {
+		var payload string
+		if err := msg.UnmarshalPayload(&payload); err != nil {
+			return err
+		}
+		return conn.Send("echo_response", payload+"_response")
+	})
+	if err := s.Start(); err != nil {
+		t.Fatalf("Start on stale socket path failed: %v", err)
+	}
+	defer s.Stop()
+
+	clientCfg := goconduit.DefaultClientConfig(socketPath)
+	clientCfg.Logger = slog.New(slog.DiscardHandler)
+	c := client.NewClient(clientCfg)
+
+	received := make(chan string, 1)
+	c.Handle("echo_response", func(_ *client.Client, msg *goconduit.Message) error {
+		var resp string
+		if err := msg.UnmarshalPayload(&resp); err != nil {
+			return err
+		}
+		received <- resp
+		return nil
+	})
+
+	if err := c.Connect(); err != nil {
+		t.Fatalf("Client failed to connect to recovered server: %v", err)
+	}
+	defer c.Close()
+
+	if err := c.Send("echo", "hello"); err != nil {
+		t.Fatalf("Failed to send message to recovered server: %v", err)
+	}
+
+	select {
+	case resp := <-received:
+		if resp != "hello_response" {
+			t.Errorf("Expected 'hello_response', got '%s'", resp)
+		}
+	case <-time.After(time.Second):
+		t.Error("Timeout waiting for response from recovered server")
+	}
 }
 
 // TestServerUnsupportedMessageType tests that the server logs a warning when it receives a message type without a handler.

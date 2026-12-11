@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -9,10 +10,24 @@ import (
 	"os"
 	"runtime"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/ConsulTent/goconduit"
 )
+
+// ErrSocketInUse is returned by Start when the configured socket path is
+// served by a live server, or when a failed bind cannot be proven to be a
+// leftover from a crashed previous run. Callers can test for it with
+// errors.Is to distinguish a refused start from other bind failures.
+var ErrSocketInUse = errors.New("socket path is served by a live server")
+
+// wsaECONNREFUSED is the typed errno the Windows network stack actually
+// returns for a refused connect. syscall.ECONNREFUSED compiles on windows
+// but is an invented APPLICATION_ERROR constant that never matches a real
+// error. Errno 10061 lies beyond every POSIX errno range, so matching it is
+// inert on linux/darwin, where syscall.ECONNREFUSED does the real matching.
+const wsaECONNREFUSED = syscall.Errno(10061)
 
 // Handler is a function type that processes incoming messages of a specific type.
 // The 'conn' parameter provides context about the client connection and methods to send responses.
@@ -87,15 +102,46 @@ func (s *Server) Handle(msgType string, handler Handler) {
 //
 // The server runs in the background, accepting connections and processing messages. To stop,
 // call Stop(). If Start fails (e.g., unable to listen on the socket), it returns an error.
+//
+// Start never hijacks a socket path served by a live server: when the bind fails, it probes
+// the path and returns an error wrapping ErrSocketInUse unless the failure is provably a
+// leftover from a crashed previous run (probe refused, or the path is missing or a plain
+// regular file), in which case the stale path is removed and the bind retried once.
 func (s *Server) Start() error {
-	// Remove existing socket file if present
-	if err := os.RemoveAll(s.config.SocketPath); err != nil {
-		return fmt.Errorf("failed to remove existing socket: %w", err)
-	}
-
 	listener, err := net.Listen("unix", s.config.SocketPath)
 	if err != nil {
-		return fmt.Errorf("failed to start server: %w", err)
+		// The bind failed. Probe the path before touching it: a live server
+		// must never be silently deleted or taken over.
+		probeConn, probeErr := net.DialTimeout("unix", s.config.SocketPath, 250*time.Millisecond)
+		if probeErr == nil {
+			probeConn.Close()
+			return fmt.Errorf("%w: %s", ErrSocketInUse, s.config.SocketPath)
+		}
+
+		// Classify. Stale only if provably nobody serves the path: a refused
+		// probe, or the path is missing, or it is a plain regular file. A
+		// directory is never stale, and anything unprovable (permission
+		// denied, timeout, ...) stays conservative and carries the probe
+		// cause.
+		fi, statErr := os.Stat(s.config.SocketPath)
+		refused := errors.Is(probeErr, syscall.ECONNREFUSED) || errors.Is(probeErr, wsaECONNREFUSED)
+		stale := refused || (statErr == nil && fi.Mode().IsRegular()) || os.IsNotExist(statErr)
+		if statErr == nil && fi.IsDir() {
+			stale = false
+		}
+
+		if !stale {
+			return fmt.Errorf("%w: %s (probe: %v)", ErrSocketInUse, s.config.SocketPath, probeErr)
+		}
+
+		if err := os.RemoveAll(s.config.SocketPath); err != nil {
+			return fmt.Errorf("failed to remove stale socket: %w", err)
+		}
+
+		listener, err = net.Listen("unix", s.config.SocketPath)
+		if err != nil {
+			return fmt.Errorf("failed to start server: %w", err)
+		}
 	}
 
 	// Apply permissions to the socket file (POSIX-only; skipped on Windows,
@@ -124,16 +170,19 @@ func (s *Server) Stop() error {
 		s.mu.Lock()
 		if s.listener != nil {
 			err = s.listener.Close()
+
+			// Only the server that actually bound the path may remove the
+			// socket file; a refused Start (nil listener) must not delete a
+			// live server's socket.
+			if err2 := os.RemoveAll(s.config.SocketPath); err2 != nil && err == nil {
+				err = err2
+			}
 		}
 
 		for conn := range s.conns {
 			conn.Close()
 		}
 		s.mu.Unlock()
-
-		if err2 := os.RemoveAll(s.config.SocketPath); err2 != nil && err == nil {
-			err = err2
-		}
 	})
 	return err
 }
