@@ -1,6 +1,7 @@
 // Package client dials a server built with the server package, sends typed
 // JSON messages, dispatches incoming messages to handlers by type, and
-// reconnects by default when the connection is lost.
+// reconnects by default when the connection is lost. StreamCall adds a
+// synchronous request-stream-reply exchange on the same wire.
 package client
 
 import (

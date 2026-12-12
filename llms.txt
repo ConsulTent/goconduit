@@ -4,7 +4,7 @@
 
 ## Overview
 
-Each side registers handlers for message types: the `server` package listens on a Unix domain socket path and dispatches incoming messages to handlers by type; the `client` package dials that path, sends messages, and dispatches incoming messages to its own handlers. The root package defines the shared `Message` type and the two config types. The library depends on the Go standard library only.
+Each side registers handlers for message types: the `server` package listens on a Unix domain socket path and dispatches incoming messages to handlers by type; the `client` package dials that path, sends messages, and dispatches incoming messages to its own handlers. The root package defines the shared `Message` type and the two config types. `HandleStream` and `StreamCall` add a request-stream-reply primitive on the same wire. The library depends on the Go standard library only.
 
 ## Quick Start
 
@@ -27,6 +27,7 @@ Defaults (`DefaultServerConfig` / `DefaultClientConfig`):
 - `SocketPermissions` 0666 (POSIX only; server config)
 - `ReadTimeout` 30 s, `WriteTimeout` 30 s
 - `MaxMessageSize` 32 MiB (32 × 1024 × 1024 bytes)
+- `StreamChunkSize` 64 KiB raw bytes per chunk (server config)
 - `Reconnect` true, `ReconnectDelay` 5 s (client config)
 - nil `Logger` resolves to `slog.Default()`, chosen once at construction
 
@@ -37,6 +38,10 @@ A config is copied at construction: changing it afterwards has no effect.
 `Connect` dials once. With `Reconnect` on, a client whose connection drops retries every `ReconnectDelay` until it connects or is closed. `ConnectWithRetry` waits for a server that is not up yet while `Reconnect` is on; with it off, it behaves like `Connect`.
 
 `Send`, `Connection.Send` and `Broadcast` may be called from several goroutines; writes on one connection are serialized, so messages never interleave.
+
+## Streams
+
+A server handler can answer a request by streaming a byte sequence. Register a `StreamHandler` with `HandleStream` for a message type; the handler's reader is pumped to the client as base64 chunk messages followed by a trailer, and `StreamCall(ctx, msgType, payload, w)` writes the bytes into an `io.Writer` and returns the `.done` trailer message. On the wire a stream of type `T` is ordinary messages: `<T>.chunk` with `{"seq": N, "b64": "..."}` payloads in order (verified, strictly increasing from 0), then `<T>.done` with the trailer, or `<T>.error` with `{"message": "..."}` on a producer failure; a zero-length stream sends no chunks. The suffixes are reserved while a stream of the type is in flight; exactly one stream per client (a second `StreamCall` returns `ErrStreamInFlight`); a mid-stream producer failure leaves partial bytes in `w` and returns an error wrapping `ErrStreamFailed`; cancellation is best-effort (ctx at chunk boundaries; residuals hit the unhandled-type log path unless a same-type `StreamCall` re-registers first); the pump runs inside the handler invocation, so a stream blocks that connection's reads for its duration.
 
 ## API Reference
 
@@ -53,6 +58,23 @@ type Message struct {
 	Payload json.RawMessage `json:"payload"`
 }
 
+type StreamChunk struct {
+	Seq    int    `json:"seq"`
+	Base64 string `json:"b64"`
+}
+
+type StreamError struct {
+	Message string `json:"message"`
+}
+
+const (
+	StreamChunkSuffix = ".chunk"
+	StreamDoneSuffix  = ".done"
+	StreamErrorSuffix = ".error"
+)
+
+const DefaultStreamChunkSize = 64 * 1024
+
 type ServerConfig struct {
 	SocketPath        string
 	SocketPermissions uint32
@@ -60,6 +82,7 @@ type ServerConfig struct {
 	ReadTimeout       time.Duration
 	WriteTimeout      time.Duration
 	MaxMessageSize    int64
+	StreamChunkSize   int
 }
 
 type ClientConfig struct {
@@ -78,6 +101,7 @@ Package `github.com/ConsulTent/goconduit/server`:
 ```go
 func NewServer(config *goconduit.ServerConfig) *Server
 func (s *Server) Handle(msgType string, handler Handler)
+func (s *Server) HandleStream(msgType string, h StreamHandler)
 func (s *Server) Start() error
 func (s *Server) Stop() error
 func (s *Server) Broadcast(msgType string, payload interface{}) error
@@ -86,6 +110,7 @@ func (c *Connection) Close() error
 func (c *Connection) ID() string
 
 type Handler func(*Connection, *goconduit.Message) error
+type StreamHandler func(conn *Connection, msg *goconduit.Message) (r io.Reader, trailer any, err error)
 ```
 
 Package `github.com/ConsulTent/goconduit/client`:
@@ -97,6 +122,7 @@ func (c *Client) ConnectWithRetry() error
 func (c *Client) Close() error
 func (c *Client) Handle(msgType string, handler Handler)
 func (c *Client) Send(msgType string, payload interface{}) error
+func (c *Client) StreamCall(ctx context.Context, msgType string, payload any, w io.Writer) (*goconduit.Message, error)
 func (c *Client) IsConnected() bool
 func (c *Client) IsClosed() bool
 
@@ -109,8 +135,10 @@ Sentinel errors, checked with `errors.Is`:
 
 - `server.ErrSocketInUse` — returned by `Start`
 - `server.ErrServerStopped` — returned by `Start` after `Stop`
-- `client.ErrNotConnected` — returned by `Send` before `Connect` succeeds, during a reconnect or after `Close`
-- `client.ErrClientClosed` — returned by `Connect` and `ConnectWithRetry` after `Close`
+- `client.ErrNotConnected` — returned by `Send` and `StreamCall` before `Connect` succeeds, during a reconnect or after `Close`
+- `client.ErrClientClosed` — returned by `Connect`, `ConnectWithRetry` and `StreamCall` after `Close`
+- `client.ErrStreamFailed` — returned by `StreamCall` when the producer sent an `.error` trailer
+- `client.ErrStreamInFlight` — returned by `StreamCall` when a stream is already in flight on the client
 
 ## Platforms
 

@@ -1,6 +1,7 @@
 // Package server listens on a Unix socket path, accepts multiple clients built
 // with the client package, and dispatches typed JSON messages to handlers by
-// type.
+// type. HandleStream adds streamed replies for request-stream-reply exchanges
+// on the same wire.
 //
 // Start never takes over a path that a live server is serving: it fails with
 // an error wrapping ErrSocketInUse instead.

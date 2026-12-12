@@ -33,6 +33,13 @@ While executing a planned task, keep the SDD ledger under `.superpowers/sdd/`
   `NewClient`.
 - Handlers run on the connection's read goroutine; a handler that blocks
   delays every later message on that connection.
+- The stream reply suffixes `.chunk`, `.done` and `.error` (derived from the
+  request type) are reserved while a stream of that type is in flight.
+- Stream chunks arrive in order and the sequence number is verified:
+  strictly increasing from 0, no gaps; a violation aborts the stream with an
+  error and is logged.
+- Exactly one stream may be in flight per client: a second `StreamCall`
+  while one waits returns `ErrStreamInFlight`.
 - Never run `go test -race` on Windows: the race detector needs cgo and does
   not build there.
 - The `example_test.go` files beside the packages are godoc examples in

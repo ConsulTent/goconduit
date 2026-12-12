@@ -1,9 +1,13 @@
 package client_test
 
 import (
+	"bytes"
+	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/ConsulTent/goconduit"
 	"github.com/ConsulTent/goconduit/client"
@@ -55,4 +59,30 @@ func Example() {
 	}
 	fmt.Println(<-reply)
 	// Output: hello
+}
+
+func ExampleClient_StreamCall() {
+	socketPath, cleanup := newTempSocket()
+	defer cleanup()
+	srvCfg := goconduit.DefaultServerConfig(socketPath)
+	srvCfg.StreamChunkSize = 3 // tiny chunks so the demo streams in pieces
+	srv := server.NewServer(srvCfg)
+	srv.HandleStream("download", func(_ *server.Connection, _ *goconduit.Message) (io.Reader, any, error) {
+		return strings.NewReader("hello stream world"), nil, nil
+	})
+	if err := srv.Start(); err != nil {
+		panic(err)
+	}
+	defer srv.Stop()
+	c := client.NewClient(goconduit.DefaultClientConfig(socketPath))
+	if err := c.Connect(); err != nil {
+		panic(err)
+	}
+	defer c.Close()
+	var buf bytes.Buffer
+	if _, err := c.StreamCall(context.Background(), "download", nil, &buf); err != nil {
+		panic(err)
+	}
+	fmt.Println(buf.String(), len(buf.String()), "bytes")
+	// Output: hello stream world 18 bytes
 }

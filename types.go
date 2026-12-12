@@ -4,6 +4,10 @@
 // A message is one JSON object with a "type" name and a raw JSON payload,
 // decoded with UnmarshalPayload. A config is copied when a server or client is
 // constructed, so changing it afterwards has no effect.
+//
+// The stream primitive (StreamChunk, DefaultStreamChunkSize) defines the wire
+// shapes shared by server.HandleStream and client.StreamCall for
+// request-stream-reply exchanges.
 package goconduit
 
 import (
