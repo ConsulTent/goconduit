@@ -1,0 +1,137 @@
+# GoConduit
+
+> A Go library for communication between local processes over Unix domain sockets.
+
+## Overview
+
+Each side registers handlers for message types: the `server` package listens on a Unix domain socket path and dispatches incoming messages to handlers by type; the `client` package dials that path, sends messages, and dispatches incoming messages to its own handlers. The root package defines the shared `Message` type and the two config types. The library depends on the Go standard library only.
+
+## Quick Start
+
+```bash
+go get github.com/ConsulTent/goconduit@main
+```
+
+The `v0.1.0` tag predates the API documented here; use the default branch until the next release is tagged.
+
+Complete server and client programs are in README.md under "Quick start".
+
+## Key Concepts
+
+The wire format is a stream of JSON objects, one per message, each written as one line by `encoding/json`'s stream encoder; there is no length prefix. A message has the shape `{"type": "<name>", "payload": <raw JSON>}`.
+
+Handlers are registered per message type with `Handle`. They run synchronously on the connection's read goroutine; a handler that blocks delays later messages on that connection. A message with an unregistered type is logged at Warn and skipped. A handler's error is logged; the connection stays open. Payloads are decoded with `UnmarshalPayload`.
+
+Defaults (`DefaultServerConfig` / `DefaultClientConfig`):
+
+- `SocketPermissions` 0666 (POSIX only; server config)
+- `ReadTimeout` 30 s, `WriteTimeout` 30 s
+- `MaxMessageSize` 32 MiB (32 × 1024 × 1024 bytes)
+- `Reconnect` true, `ReconnectDelay` 5 s (client config)
+- nil `Logger` resolves to `slog.Default()`, chosen once at construction
+
+A config is copied at construction: changing it afterwards has no effect.
+
+`MaxMessageSize` and `ReadTimeout` apply per message; an idle connection is never closed for lack of traffic. `ReadTimeout` and `WriteTimeout` act only when they are positive; zero or less disables them. A message that is still incomplete after `MaxMessageSize` bytes have been read for it, or that does not finish within `ReadTimeout`, ends that connection. The budget covers only bytes read for that message: the JSON decoder reads ahead, and those bytes are charged to the message being decoded, so a message that arrives pipelined behind another one can exceed `MaxMessageSize` by up to `MaxMessageSize`. A write that does not finish within `WriteTimeout` returns an error from `Send`.
+
+`Connect` dials once. With `Reconnect` on, a client whose connection drops retries every `ReconnectDelay` until it connects or is closed. `ConnectWithRetry` waits for a server that is not up yet while `Reconnect` is on; with it off, it behaves like `Connect`.
+
+`Send`, `Connection.Send` and `Broadcast` may be called from several goroutines; writes on one connection are serialized, so messages never interleave.
+
+## API Reference
+
+Root package `github.com/ConsulTent/goconduit`:
+
+```go
+func NewMessage(msgType string, payload interface{}) (*Message, error)
+func (m *Message) UnmarshalPayload(v interface{}) error
+func DefaultServerConfig(socketPath string) *ServerConfig
+func DefaultClientConfig(socketPath string) *ClientConfig
+
+type Message struct {
+	Type    string          `json:"type"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+type ServerConfig struct {
+	SocketPath        string
+	SocketPermissions uint32
+	Logger            *slog.Logger
+	ReadTimeout       time.Duration
+	WriteTimeout      time.Duration
+	MaxMessageSize    int64
+}
+
+type ClientConfig struct {
+	SocketPath     string
+	Logger         *slog.Logger
+	ReadTimeout    time.Duration
+	WriteTimeout   time.Duration
+	MaxMessageSize int64
+	Reconnect      bool
+	ReconnectDelay time.Duration
+}
+```
+
+Package `github.com/ConsulTent/goconduit/server`:
+
+```go
+func NewServer(config *goconduit.ServerConfig) *Server
+func (s *Server) Handle(msgType string, handler Handler)
+func (s *Server) Start() error
+func (s *Server) Stop() error
+func (s *Server) Broadcast(msgType string, payload interface{}) error
+func (c *Connection) Send(msgType string, payload interface{}) error
+func (c *Connection) Close() error
+func (c *Connection) ID() string
+```
+
+Package `github.com/ConsulTent/goconduit/client`:
+
+```go
+func NewClient(config *goconduit.ClientConfig) *Client
+func (c *Client) Connect() error
+func (c *Client) ConnectWithRetry() error
+func (c *Client) Close() error
+func (c *Client) Handle(msgType string, handler Handler)
+func (c *Client) Send(msgType string, payload interface{}) error
+func (c *Client) IsConnected() bool
+func (c *Client) IsClosed() bool
+```
+
+## Error Handling
+
+Sentinel errors, checked with `errors.Is`:
+
+- `server.ErrSocketInUse` — returned by `Start`
+- `server.ErrServerStopped` — returned by `Start` after `Stop`
+- `client.ErrNotConnected` — returned by `Send` before `Connect` succeeds, during a reconnect or after `Close`
+- `client.ErrClientClosed` — returned by `Connect` and `ConnectWithRetry` after `Close`
+
+## Platforms
+
+- Linux: supported; the race detector needs cgo.
+- Windows: supported on Windows 10 version 1803 and later; Unix domain sockets only; a socket path is limited to 107 bytes; `SocketPermissions` has no effect, access is controlled by the directory's ACLs.
+- macOS: untested; no macOS-specific code; socket path limit 103 bytes.
+- The `examples/` programs are POSIX-only.
+- Named pipes and TCP loopback are not supported transports.
+
+## Testing
+
+```bash
+go build ./...
+go vet ./...
+go test ./...                                   # ./test suite plus the godoc examples beside the packages
+go test -race -count=1 ./test                   # tests are concurrent; use -race when touching client/server
+GOEXPERIMENT=nojsonv2 go test -race ./test      # classic encoding/json decoder (CI runs both)
+go test ./test -run TestClientReconnect -v      # single test
+go run ./examples/pingpong server               # then: go run ./examples/pingpong client
+go run ./examples/chat server                   # then: go run ./examples/chat client <username>
+```
+
+## References
+
+- README.md — complete programs, configuration tables, limits, security notes
+- https://github.com/ConsulTent/goconduit — repository
+- https://pkg.go.dev/github.com/ConsulTent/goconduit — API reference
+- https://github.com/ConsulTent/goconduit/issues — issues
