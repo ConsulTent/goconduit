@@ -1,63 +1,73 @@
 # Contributing to GoConduit
 
-First off, thank you for considering contributing to GoConduit! It's people like you that make GoConduit such a great tool.
+goconduit is maintained with AI agents, and contributions are expected to be
+produced by an agent following the workflow below. Humans review diffs;
+agents do the typing. The binding rules live in [README.md](README.md)
+(user-facing contract) and [CLAUDE.md](CLAUDE.md) (architecture, commands,
+testing) — this file adds only the workflow and the skills to load.
+Repo-wide agent instructions: [AGENTS.md](AGENTS.md). Upstream sources of
+the skills: [SKILLS.md](SKILLS.md).
 
-## Code of Conduct
+## Prerequisites
 
-This project and everyone participating in it is governed by our Code of Conduct. By participating, you are expected to uphold this code.
+Go 1.27 or later. Nothing else to install; a C toolchain is needed only for
+the race detector.
 
-## How Can I Contribute?
+## Commands
 
-### Reporting Bugs
+The commands are in the Commands section of [CLAUDE.md](CLAUDE.md).
 
-Before creating bug reports, please check the existing issues as you might find out that you don't need to create one. When you are creating a bug report, please include as many details as possible:
+## Platform notes
 
-* Use a clear and descriptive title
-* Describe the exact steps which reproduce the problem
-* Provide specific examples to demonstrate the steps
-* Describe the behavior you observed after following the steps
-* Explain which behavior you expected to see instead and why
-* Include screenshots if possible
+- The test suite runs on Linux and Windows.
+- Windows limits a Unix socket path to 107 bytes. That is why socket tests in
+  `test/` take their path from the `shortSocketDir` helper and the socket
+  examples beside the packages take theirs from `newTempSocket`.
+- `go test -race` needs cgo and does not build on a Windows machine without a
+  C toolchain.
+- CI is a manual workflow and nothing runs on pull requests, so run the
+  commands yourself and say which OS you ran them on.
+- The programs under `examples/` run only on POSIX systems.
 
-### Suggesting Enhancements
+## Workflow
 
-Enhancement suggestions are tracked as GitHub issues. When creating an enhancement suggestion, please provide:
+1. **Design first**: record the outcome as a dated design doc under
+   `docs/superpowers/specs/`, named `YYYY-MM-DD-<topic>-design.md`.
+2. **Plan**.
+3. **Execute task by task**, with an implementer and a reviewer per task.
+4. **Review with `$ponytail`** on the plan and on the diff.
+5. **Version**.
+6. **Verify before done**: `go vet ./...`, `go test ./... -count=1`, gofmt
+   clean, documentation in step with the code.
 
-* Use a clear and descriptive title
-* Provide a step-by-step description of the suggested enhancement
-* Provide specific examples to demonstrate the steps
-* Describe the current behavior and explain which behavior you expected to see instead
+The maintainer runs this workflow through `$sccgo-lite`.
 
-### Pull Requests
+## Versioning and releases
 
-* Fill in the required template
-* Do not include issue numbers in the PR title
-* Include screenshots and animated GIFs in your pull request whenever possible
-* Follow the Go style guide
-* Include tests when adding features
-* End files with a newline
+Releases are Git tags created by dispatching `.github/workflows/release.yml`
+with a `version` input. Versions follow semver. The project is pre-1.0, so a
+breaking change rides a minor release. The `v0.1.0` tag predates the current
+API; a release that carries the documented API also replaces `@main` in the
+README.md and `llms.txt` install lines with that tag.
 
-## Development Process
+## Skills to load
 
-1. Fork the repo
-2. Create a new branch from `main`
-3. Make your changes
-4. Run tests locally
-5. Push your branch and submit a pull request
-6. Wait for review and address any comments
+- Process: the `superpowers:` plugin.
+- Review: `$ponytail`.
+- Go conventions: `golang-code-style`, `golang-naming`,
+  `golang-error-handling`, `golang-testing`, `golang-project-layout`,
+  `golang-documentation`; `golang-concurrency`, `golang-context` and
+  `golang-security` when a change touches them.
+- Convergence: `$sccgo-lite`.
 
-## Style Guide
+## Pull requests
 
-* Follow standard Go formatting rules
-* Use meaningful variable and function names
-* Comment your code when necessary
-* Write tests for new functionality
+- One subject per pull request.
+- A behavior change to an exported symbol comes with a test and updates
+  README.md, `llms.txt`, the package godoc, any affected example and the
+  CLAUDE.md and AGENTS.md sections that describe or state it.
+- Say which commands ran on which OS.
 
-## Getting Help
+## Reporting issues
 
-If you need help, please:
-* Check the documentation
-* Look through existing issues
-* Create a new issue if needed
-
-Thank you for contributing!
+Bug reports use the issue template.
