@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `github.com/ConsulTent/goconduit`: a small Go library for Unix-domain-socket IPC between local processes. It uses only the standard library and has no external dependencies. `go.mod` requires Go 1.27, and the release workflow runs Go 1.27.3.
 
+Documentation map: README.md is the user-facing contract; the godoc of the root, `client` and `server` packages is the API reference, and its `Example` functions are verified by `go test`; `llms.txt` is the LLM-oriented summary; `AGENTS.md` is the agent entry point — keep them in step with the code and with each other.
+
 This is ConsulTent's independent fork of `binbandit/conduit`. Changes aren't sent upstream.
 
 ## Commands
