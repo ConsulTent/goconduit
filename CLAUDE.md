@@ -13,7 +13,7 @@ This is ConsulTent's independent fork of `binbandit/conduit`. Changes aren't sen
 ```bash
 go build ./...
 go vet ./...
-go test ./...                                   # all tests live in ./test
+go test ./...                                   # ./test suite plus the godoc examples beside the packages
 go test -race -count=1 ./test                   # tests are concurrent; use -race when touching client/server
 GOEXPERIMENT=nojsonv2 go test -race ./test      # classic encoding/json decoder (CI runs both)
 go test ./test -run TestClientReconnect -v      # single test
@@ -38,9 +38,13 @@ There's no Makefile or linter config. CI (`.github/workflows/release.yml`) is a 
 
 ## Tests
 
-- All tests are black-box in `package test` under `test/`. There are no `_test.go` files next to the source.
-- Tests that bind a socket get their path from the `shortSocketDir` helper (a short-lived temp dir + `t.sock`): Windows AF_UNIX caps `sun_path` at 108 bytes, and `t.TempDir` embeds the test name, which long test names blow past.
-- Tests silence logging with `cfg.Logger = slog.New(slog.DiscardHandler)`, and they synchronize with buffered channels plus `time.After` timeouts. The reconnect test polls `IsConnected` in two phases and the broadcast test retries `Broadcast` under a deadline (no sleeps).
+- Behavioral tests are black-box in `package test` under `test/`. The only `_test.go`
+  files next to the source are the `example_test.go` files in the root, `client/` and
+  `server/`: godoc examples in external `*_test` packages, each with an `// Output:`
+  block that `go test` verifies. They run under `go test ./...` but outside the
+  `./test`-only race gate.
+- `test/` tests that bind a socket get their path from the `shortSocketDir` helper (a short-lived temp dir + `t.sock`): Windows AF_UNIX caps `sun_path` at 108 bytes, and `t.TempDir` embeds the test name, which long test names blow past.
+- `test/` tests silence logging with `cfg.Logger = slog.New(slog.DiscardHandler)`, and they synchronize with buffered channels plus `time.After` timeouts. The reconnect test polls `IsConnected` in two phases and the broadcast test retries `Broadcast` under a deadline (no sleeps).
 - `Start` skips the socket chmod on Windows: chmod is the POSIX access control; on Windows protection comes from directory ACLs.
 - Don't run `go test -race` on Windows: the race detector requires cgo and cannot build there.
 - The `examples/pingpong` and `examples/chat` mains keep hard-coded `/tmp/*.sock` paths and are POSIX-only at runtime — on Windows the bind fails.
