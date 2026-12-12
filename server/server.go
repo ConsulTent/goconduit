@@ -7,6 +7,7 @@
 package server
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -70,6 +71,10 @@ type Server struct {
 	conns     map[*Connection]struct{}
 	done      chan struct{}
 	closeOnce sync.Once
+	// streamChunkSize is the effective raw-bytes-per-chunk for streamed
+	// replies, computed once at construction from config.StreamChunkSize
+	// (clamped to fit an encoded chunk within MaxMessageSize).
+	streamChunkSize int
 }
 
 // Connection represents a single client connection to the server.
@@ -107,12 +112,25 @@ func NewServer(config *goconduit.ServerConfig) *Server {
 	// Freeze the config: later mutations of the caller's struct must not
 	// affect this server (the read loops read it per message).
 	cfg := *config
+	// The stream chunk size is clamped once, at construction, so an encoded
+	// chunk message fits within MaxMessageSize by construction.
+	chunk := cfg.StreamChunkSize
+	if chunk <= 0 {
+		chunk = goconduit.DefaultStreamChunkSize
+	}
+	if max := int(cfg.MaxMessageSize)/4*3 - 1024; chunk > max {
+		chunk = max
+	}
+	if chunk <= 0 {
+		chunk = 256
+	}
 	return &Server{
-		config:   &cfg,
-		logger:   logger,
-		handlers: make(map[string]Handler),
-		conns:    make(map[*Connection]struct{}),
-		done:     make(chan struct{}),
+		config:          &cfg,
+		logger:          logger,
+		handlers:        make(map[string]Handler),
+		conns:           make(map[*Connection]struct{}),
+		done:            make(chan struct{}),
+		streamChunkSize: chunk,
 	}
 }
 
@@ -122,6 +140,106 @@ func (s *Server) Handle(msgType string, handler Handler) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.handlers[msgType] = handler
+}
+
+// StreamHandler serves one streamed reply. The returned reader is pumped to
+// the client as base64 chunk messages on conn (type <T>.chunk), then the
+// trailer is sent as <T>.done. A non-nil error - from the handler before the
+// pump, or from reading mid-pump - sends <T>.error instead and, mid-pump,
+// leaves the client with partial bytes.
+//
+// The pump runs inside the handler invocation on the connection's read
+// goroutine: it blocks that connection's reads for the stream's duration,
+// and it is what serializes streams per connection. The reader is consumed
+// and closed by the library (Close errors are logged, never fatal). The
+// `.error` trailer carries raw error text, including read errors from `r`;
+// producers wrap or sanitize errors whose text must not travel. The trailer
+// must be JSON-marshalable: a marshal failure fails the `.done` send
+// (logged at Error); no `.error` is sent - the client is left mid-stream
+// with partial bytes and no trailer, and returns only on ctx cancellation
+// or `Client.Close` (the connection stays healthy, so the disconnect poll
+// cannot see it); not a stream error.
+type StreamHandler func(conn *Connection, msg *goconduit.Message) (r io.Reader, trailer any, err error)
+
+// HandleStream registers a streamed reply for a message type. The type's
+// .chunk/.done/.error suffixes are reserved while a stream of that type is
+// in flight. Registering Handle and HandleStream for the same type: the
+// last registration wins, as with Handle today.
+func (s *Server) HandleStream(msgType string, h StreamHandler) {
+	s.Handle(msgType, func(conn *Connection, msg *goconduit.Message) error {
+		r, trailer, err := h(conn, msg)
+		if err != nil {
+			// Step 1: a pre-pump handler error. The signature permits all
+			// three returns non-nil, so close the reader first.
+			s.closeStreamReader(msgType, r)
+			serr := conn.Send(msgType+goconduit.StreamErrorSuffix,
+				goconduit.StreamError{Message: err.Error()})
+			if serr != nil {
+				s.logger.Warn("failed to send stream error", "type", msgType, "err", serr)
+			} else {
+				s.logger.Error("stream handler failed", "type", msgType, "err", err)
+			}
+			return nil
+		}
+
+		// Step 2: pump. One reused buffer; io.ReadFull treats io.EOF and
+		// io.ErrUnexpectedEOF as the tail, so a zero-length stream sends no
+		// chunks and a short read sends the last, partial chunk.
+		buf := make([]byte, s.streamChunkSize)
+		seq := 0
+		for {
+			n, rerr := io.ReadFull(r, buf)
+			if rerr != nil && rerr != io.EOF && rerr != io.ErrUnexpectedEOF {
+				// Step 5: a pump read error - .error instead of .done.
+				// Step 3's close covers this exit.
+				serr := conn.Send(msgType+goconduit.StreamErrorSuffix,
+					goconduit.StreamError{Message: rerr.Error()})
+				if serr != nil {
+					s.logger.Warn("failed to send stream error", "type", msgType, "err", serr)
+				} else {
+					s.logger.Error("stream read failed", "type", msgType, "err", rerr)
+				}
+				s.closeStreamReader(msgType, r)
+				return nil
+			}
+			if n > 0 {
+				if serr := conn.Send(msgType+goconduit.StreamChunkSuffix,
+					goconduit.StreamChunk{Seq: seq, Base64: base64.StdEncoding.EncodeToString(buf[:n])}); serr != nil {
+					// The connection is dying; step 3's close still runs.
+					s.logger.Warn("stream chunk send failed", "type", msgType, "seq", seq, "err", serr)
+					s.closeStreamReader(msgType, r)
+					return nil
+				}
+				seq++
+			}
+			if rerr != nil {
+				break
+			}
+		}
+
+		// Step 3: close before the trailer (step 4) - after EOF nothing
+		// unread remains, so this cannot lose bytes and releases the
+		// producer deterministically.
+		s.closeStreamReader(msgType, r)
+		// Step 4: the trailer. A marshal failure fails this send and is
+		// logged at Error; no .error is sent.
+		if serr := conn.Send(msgType+goconduit.StreamDoneSuffix, trailer); serr != nil {
+			s.logger.Error("failed to send stream done", "type", msgType, "err", serr)
+		}
+		return nil
+	})
+}
+
+// closeStreamReader closes a stream's reader if it is a Closer, logging a
+// close error at Warn (never fatal).
+func (s *Server) closeStreamReader(msgType string, r io.Reader) {
+	rc, ok := r.(io.Closer)
+	if !ok {
+		return
+	}
+	if err := rc.Close(); err != nil {
+		s.logger.Warn("stream reader close failed", "type", msgType, "err", err)
+	}
 }
 
 // Start binds the configured Unix domain socket and returns once the socket is

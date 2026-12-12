@@ -22,6 +22,10 @@ import (
 //     ahead, and those bytes are charged to the message being decoded, so a
 //     message pipelined behind another one can exceed the budget by up to
 //     MaxMessageSize.
+//   - StreamChunkSize: Number of raw bytes one chunk message carries,
+//     before base64 encoding. Values <= 0 mean DefaultStreamChunkSize. The
+//     effective size is clamped to fit within MaxMessageSize for any budget
+//     that can carry a 256-byte chunk.
 type ServerConfig struct {
 	SocketPath        string
 	SocketPermissions uint32
@@ -29,6 +33,7 @@ type ServerConfig struct {
 	ReadTimeout       time.Duration
 	WriteTimeout      time.Duration
 	MaxMessageSize    int64
+	StreamChunkSize   int
 }
 
 // DefaultServerConfig returns a ServerConfig with standard default values.
@@ -45,6 +50,7 @@ func DefaultServerConfig(socketPath string) *ServerConfig {
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		MaxMessageSize:    32 * 1024 * 1024, // 32MB default
+		StreamChunkSize:   DefaultStreamChunkSize,
 	}
 }
 
