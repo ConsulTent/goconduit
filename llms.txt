@@ -84,6 +84,8 @@ func (s *Server) Broadcast(msgType string, payload interface{}) error
 func (c *Connection) Send(msgType string, payload interface{}) error
 func (c *Connection) Close() error
 func (c *Connection) ID() string
+
+type Handler func(*Connection, *goconduit.Message) error
 ```
 
 Package `github.com/ConsulTent/goconduit/client`:
@@ -97,6 +99,8 @@ func (c *Client) Handle(msgType string, handler Handler)
 func (c *Client) Send(msgType string, payload interface{}) error
 func (c *Client) IsConnected() bool
 func (c *Client) IsClosed() bool
+
+type Handler func(*Client, *goconduit.Message) error
 ```
 
 ## Error Handling
@@ -118,16 +122,7 @@ Sentinel errors, checked with `errors.Is`:
 
 ## Testing
 
-```bash
-go build ./...
-go vet ./...
-go test ./...                                   # ./test suite plus the godoc examples beside the packages
-go test -race -count=1 ./test                   # tests are concurrent; use -race when touching client/server
-GOEXPERIMENT=nojsonv2 go test -race ./test      # classic encoding/json decoder (CI runs both)
-go test ./test -run TestClientReconnect -v      # single test
-go run ./examples/pingpong server               # then: go run ./examples/pingpong client
-go run ./examples/chat server                   # then: go run ./examples/chat client <username>
-```
+The commands are in the Commands section of [CLAUDE.md](CLAUDE.md).
 
 ## References
 
