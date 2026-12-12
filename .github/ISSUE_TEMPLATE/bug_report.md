@@ -11,22 +11,19 @@ assignees: ''
 A clear and concise description of what the bug is.
 
 **To Reproduce**
-Steps to reproduce the behavior:
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+A minimal Go program that reproduces the bug, together with the expected and actual output:
+
+```go
+// paste a minimal program here
+```
 
 **Expected behavior**
 A clear and concise description of what you expected to happen.
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
-
 **Environment:**
- - OS: [e.g. macOS, Linux]
- - Go Version: [e.g. 1.19]
- - Project Version: [e.g. v1.0.0]
+ - OS: [e.g. Linux, macOS, Windows]
+ - Go Version: [e.g. 1.27]
+ - Project Version: [tag or commit SHA — the v0.1.0 tag predates the current API]
 
 **Additional context**
 Add any other context about the problem here.
