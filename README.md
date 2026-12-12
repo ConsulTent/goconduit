@@ -18,7 +18,7 @@ GoConduit is a Go library for communication between local processes over Unix do
 go get github.com/ConsulTent/goconduit
 ```
 
-Requires Go 1.27 or later. The current release is `v0.2.0`; `@v0.2.0` pins to it.
+Requires Go 1.27 or later. The current release is `v0.3.0`; `@v0.3.0` pins to it.
 
 A server that greets every client:
 
