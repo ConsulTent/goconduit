@@ -16,7 +16,12 @@ import (
 //   - Logger: A *slog.Logger for outputting server logs; nil resolves to slog.Default() at construction.
 //   - ReadTimeout: Maximum duration for reading a single message from a client.
 //   - WriteTimeout: Maximum duration for writing a single message to a client.
-//   - MaxMessageSize: Maximum allowed size of a single message in bytes.
+//   - MaxMessageSize: Read budget per message, in bytes, not a strict size
+//     limit. The budget resets before each message; a message still incomplete
+//     after the budget is spent ends the connection. The JSON decoder reads
+//     ahead, and those bytes are charged to the message being decoded, so a
+//     message pipelined behind another one can exceed the budget by up to
+//     MaxMessageSize.
 type ServerConfig struct {
 	SocketPath        string
 	SocketPermissions uint32
@@ -30,7 +35,8 @@ type ServerConfig struct {
 //
 // Example usage:
 //
-//	cfg := goconduit.DefaultServerConfig("/tmp/app.sock")
+//	socketPath := filepath.Join(os.TempDir(), "app.sock")
+//	cfg := goconduit.DefaultServerConfig(socketPath)
 //	s := server.NewServer(cfg)
 func DefaultServerConfig(socketPath string) *ServerConfig {
 	return &ServerConfig{
@@ -51,7 +57,12 @@ func DefaultServerConfig(socketPath string) *ServerConfig {
 //   - Logger: A *slog.Logger for outputting client logs; nil resolves to slog.Default() at construction.
 //   - ReadTimeout: Maximum duration for reading a single message from the server.
 //   - WriteTimeout: Maximum duration for writing a single message to the server.
-//   - MaxMessageSize: Maximum allowed size of a single message in bytes.
+//   - MaxMessageSize: Read budget per message, in bytes, not a strict size
+//     limit. The budget resets before each message; a message still incomplete
+//     after the budget is spent ends the connection. The JSON decoder reads
+//     ahead, and those bytes are charged to the message being decoded, so a
+//     message pipelined behind another one can exceed the budget by up to
+//     MaxMessageSize.
 //   - Reconnect: If true, the client will attempt to reconnect on connection loss.
 //   - ReconnectDelay: Delay between reconnection attempts if Reconnect is true.
 type ClientConfig struct {
@@ -68,7 +79,8 @@ type ClientConfig struct {
 //
 // Example usage:
 //
-//	cfg := goconduit.DefaultClientConfig("/tmp/app.sock")
+//	socketPath := filepath.Join(os.TempDir(), "app.sock")
+//	cfg := goconduit.DefaultClientConfig(socketPath)
 //	c := client.NewClient(cfg)
 //	if err := c.Connect(); err != nil { ... }
 func DefaultClientConfig(socketPath string) *ClientConfig {

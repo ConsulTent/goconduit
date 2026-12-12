@@ -1,3 +1,9 @@
+// Package server listens on a Unix socket path, accepts multiple clients built
+// with the client package, and dispatches typed JSON messages to handlers by
+// type.
+//
+// Start never takes over a path that a live server is serving: it fails with
+// an error wrapping ErrSocketInUse instead.
 package server
 
 import (
@@ -44,6 +50,10 @@ const wsaECONNREFUSED = syscall.Errno(10061)
 // The 'msg' parameter is the incoming message.
 //
 // Handlers should return nil on success or an error if processing fails.
+//
+// Handlers run synchronously on the connection's read goroutine, so a handler
+// that blocks delays every later message on that connection. A handler's error
+// is logged and the connection stays open.
 type Handler func(*Connection, *goconduit.Message) error
 
 // Server represents a Unix domain socket server that can accept multiple client connections
@@ -82,7 +92,8 @@ type Connection struct {
 //
 // Example:
 //
-//	cfg := goconduit.DefaultServerConfig("/tmp/app.sock")
+//	socketPath := filepath.Join(os.TempDir(), "app.sock")
+//	cfg := goconduit.DefaultServerConfig(socketPath)
 //	s := server.NewServer(cfg)
 //	if err := s.Start(); err != nil { ... }
 func NewServer(config *goconduit.ServerConfig) *Server {
@@ -113,15 +124,17 @@ func (s *Server) Handle(msgType string, handler Handler) {
 	s.handlers[msgType] = handler
 }
 
-// Start begins listening on the configured Unix domain socket and accepts client connections.
+// Start binds the configured Unix domain socket and returns once the socket is
+// bound; connections are accepted in the background. To stop, call Stop.
 //
-// The server runs in the background, accepting connections and processing messages. To stop,
-// call Stop(). If Start fails (e.g., unable to listen on the socket), it returns an error.
+// Calling Start on a server that is already running returns an error wrapping
+// ErrSocketInUse.
 //
 // Start never hijacks a socket path served by a live server: when the bind fails, it probes
 // the path and returns an error wrapping ErrSocketInUse unless the failure is provably a
 // leftover from a crashed previous run (probe refused, or the path is missing or a plain
 // regular file), in which case the stale path is removed and the bind retried once.
+// A directory is never removed.
 //
 // Start refuses with an error wrapping ErrServerStopped if the server has already been
 // stopped; it never silently re-listens after Stop.
@@ -204,8 +217,9 @@ func (s *Server) Start() error {
 	return nil
 }
 
-// Stop stops the server, closes all active connections, and removes the socket file.
-// It is safe to call multiple times; subsequent calls will have no effect.
+// Stop closes the listener and every open connection, and removes the socket
+// file only if the server was started. It is safe to call more than once;
+// subsequent calls have no effect.
 func (s *Server) Stop() error {
 	var err error
 	s.closeOnce.Do(func() {
@@ -358,7 +372,8 @@ func (c *Connection) Close() error {
 }
 
 // Broadcast sends a message of the given type and payload to all connected clients.
-// Returns an error if the message payload cannot be marshaled.
+// Send failures on individual connections are logged; Broadcast returns an
+// error only when the payload cannot be marshaled.
 func (s *Server) Broadcast(msgType string, payload interface{}) error {
 	msg, err := goconduit.NewMessage(msgType, payload)
 	if err != nil {

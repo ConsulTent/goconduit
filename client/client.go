@@ -1,3 +1,6 @@
+// Package client dials a server built with the server package, sends typed
+// JSON messages, dispatches incoming messages to handlers by type, and
+// reconnects by default when the connection is lost.
 package client
 
 import (
@@ -13,13 +16,21 @@ import (
 	"github.com/ConsulTent/goconduit"
 )
 
-// Common errors
-var (
-	ErrNotConnected = errors.New("client not connected to server")
-	ErrClientClosed = errors.New("client is closed")
-)
+// ErrNotConnected is returned by Send before Connect succeeds, during a
+// reconnect attempt, or after Close. Send tests whether a connection is
+// tracked, not whether it is live: with Reconnect off, a dropped connection
+// is never cleared and Send attempts the write.
+var ErrNotConnected = errors.New("client not connected to server")
+
+// ErrClientClosed is returned by Connect and ConnectWithRetry once the client
+// has been closed.
+var ErrClientClosed = errors.New("client is closed")
 
 // Handler is a function type that handles incoming messages of a specific type.
+//
+// Handlers run synchronously on the connection's read goroutine, so a handler
+// that blocks delays every later message on that connection. A handler's error
+// is logged and the connection stays open.
 type Handler func(*Client, *goconduit.Message) error
 
 // Client represents a Unix domain socket client. It supports sending and receiving
@@ -38,7 +49,7 @@ type Client struct {
 
 // NewClient creates a new Unix domain socket client with the given configuration.
 //
-// The provided config must not be nil. The returned client is not connected yet.
+// Panics if config is nil. The returned client is not connected yet.
 // Use Connect() or ConnectWithRetry() to establish a connection.
 func NewClient(config *goconduit.ClientConfig) *Client {
 	if config == nil {
@@ -230,7 +241,8 @@ func (c *Client) handleMessages(conn net.Conn) {
 	}
 }
 
-// IsConnected returns true if the client currently has a live connection to the server.
+// IsConnected reports whether a connection is tracked, the same test Send
+// makes; with Reconnect off, a dropped connection still counts.
 func (c *Client) IsConnected() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
