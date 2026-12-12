@@ -15,10 +15,10 @@ GoConduit is a Go library for communication between local processes over Unix do
 ## Quick start
 
 ```bash
-go get github.com/ConsulTent/goconduit@main
+go get github.com/ConsulTent/goconduit
 ```
 
-The `v0.1.0` tag predates the API documented here; use the default branch until the next release is tagged.
+Requires Go 1.27 or later. The current release is `v0.2.0`; `@v0.2.0` pins to it.
 
 A server that greets every client:
 
