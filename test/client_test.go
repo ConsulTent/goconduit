@@ -1,7 +1,9 @@
 package test
 
 import (
+	"errors"
 	"log/slog"
+	"net"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -240,9 +242,16 @@ func TestConnectionLimitsArePerMessage(t *testing.T) {
 		}
 	}
 
-	// 4. Over MaxMessageSize: must be rejected
+	// 4. Over MaxMessageSize: must be rejected. The write itself may fail: the
+	// server ends the connection after reading MaxMessageSize bytes, and where
+	// the socket buffers hold less than the message (macOS gives Unix sockets
+	// 8 KiB) the rest of the write breaks. A failed write is the documented
+	// outcome; a send that fails for any other reason is not.
 	if err := c.Send("echo", strings.Repeat("z", 20000)); err != nil {
-		t.Fatalf("Failed to send oversized message: %v", err)
+		var opErr *net.OpError
+		if !errors.As(err, &opErr) || opErr.Op != "write" {
+			t.Fatalf("Unexpected error sending oversized message: %v", err)
+		}
 	}
 	select {
 	case <-received:
