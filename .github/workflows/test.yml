@@ -1,0 +1,59 @@
+name: Test
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            race_cgo: '1'
+          - os: windows-latest
+            race_cgo: '1'
+          - os: macos-latest
+            race_cgo: '0'
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+
+      - name: Run tests
+        run: go test -v ./...
+
+      - name: Run tests (classic encoding/json decoder)
+        env:
+          GOEXPERIMENT: nojsonv2
+        run: go test -v ./...
+
+      - name: Build, vet and test with cgo disabled
+        env:
+          CGO_ENABLED: '0'
+        run: go build ./... && go vet ./... && go test -count=1 ./...
+
+      - name: Cross-compile for Intel macOS with cgo disabled
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          GOOS: darwin
+          GOARCH: amd64
+          CGO_ENABLED: '0'
+        run: go build ./... && go vet ./...
+
+      - name: Run tests with race detector
+        env:
+          CGO_ENABLED: ${{ matrix.race_cgo }}
+        run: go test -race -count=1 ./test
+
+      - name: Run tests with race detector (classic encoding/json decoder)
+        env:
+          CGO_ENABLED: ${{ matrix.race_cgo }}
+          GOEXPERIMENT: nojsonv2
+        run: go test -race -count=1 ./test
