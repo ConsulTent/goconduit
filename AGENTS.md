@@ -40,8 +40,12 @@ While executing a planned task, keep the SDD ledger under `.superpowers/sdd/`
   error and is logged.
 - Exactly one stream may be in flight per client: a second `StreamCall`
   while one waits returns `ErrStreamInFlight`.
-- Never run `go test -race` on Windows: the race detector needs cgo and does
-  not build there.
+- The library is pure Go: it must build and test with `CGO_ENABLED=0`. The
+  race detector's cgo is the Go toolchain's, never the library's; it needs a
+  C compiler on Linux and Windows and none on macOS. In Git Bash on Windows,
+  put MSYS2's `ucrt64/bin` before Git for Windows' `mingw64/bin` on `PATH`
+  (`export PATH="/d/msys64/ucrt64/bin:$PATH"`), or the build fails with
+  `cgo.exe: exit status 2`.
 - The `example_test.go` files beside the packages are godoc examples in
   external `*_test` packages, each with an `// Output:` block verified by
   `go test`.

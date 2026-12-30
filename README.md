@@ -10,7 +10,7 @@
 
 ## Summary
 
-GoConduit is a Go library for communication between local processes over Unix domain sockets. Each side registers handlers for message types and exchanges JSON-encoded messages. It works on Linux and Windows and depends on the Go standard library only.
+GoConduit is a Go library for communication between local processes over Unix domain sockets. Each side registers handlers for message types and exchanges JSON-encoded messages. It works on Linux and Windows, is tested on macOS (Apple Silicon) in CI, and depends on the Go standard library only.
 
 ## Quick start
 
@@ -196,11 +196,13 @@ Exactly one stream may be in flight per client: a second `StreamCall` while one 
 
 | OS | Status |
 | --- | --- |
-| Linux | Supported; the race detector needs cgo. |
+| Linux | Supported. |
 | Windows | Supported on Windows 10 version 1803 and later; Unix domain sockets only; a socket path is limited to 107 bytes; `SocketPermissions` has no effect, access is controlled by the directory's ACLs. |
-| macOS | Untested; no macOS-specific code; socket path limit 103 bytes. |
+| macOS | Tested in CI on Apple Silicon; Intel builds are cross-compiled with cgo disabled but not tested; socket path limit 103 bytes. |
 
-The release workflow runs the suite on Ubuntu and Windows runners when dispatched. Named pipes and TCP loopback are not supported transports.
+The `Test` workflow runs the suite on Ubuntu, Windows and macOS runners when dispatched, and `Manual Release` runs it before tagging. Named pipes and TCP loopback are not supported transports.
+
+The library is pure Go: it builds and tests with `CGO_ENABLED=0`, and CI runs it that way on every platform. The only cgo involved is the race detector's, which the Go toolchain requires and the library does not: `go test -race` needs cgo enabled and a C compiler on Linux and Windows, and neither on macOS.
 
 ### Security
 

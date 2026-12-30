@@ -4,7 +4,7 @@
 
 ## Overview
 
-Each side registers handlers for message types: the `server` package listens on a Unix domain socket path and dispatches incoming messages to handlers by type; the `client` package dials that path, sends messages, and dispatches incoming messages to its own handlers. The root package defines the shared `Message` type and the two config types. `HandleStream` and `StreamCall` add a request-stream-reply primitive on the same wire. The library depends on the Go standard library only.
+Each side registers handlers for message types: the `server` package listens on a Unix domain socket path and dispatches incoming messages to handlers by type; the `client` package dials that path, sends messages, and dispatches incoming messages to its own handlers. The root package defines the shared `Message` type and the two config types. `HandleStream` and `StreamCall` add a request-stream-reply primitive on the same wire. The library depends on the Go standard library only and is pure Go: it builds and tests with `CGO_ENABLED=0`.
 
 ## Quick Start
 
@@ -142,11 +142,12 @@ Sentinel errors, checked with `errors.Is`:
 
 ## Platforms
 
-- Linux: supported; the race detector needs cgo.
+- Linux: supported.
 - Windows: supported on Windows 10 version 1803 and later; Unix domain sockets only; a socket path is limited to 107 bytes; `SocketPermissions` has no effect, access is controlled by the directory's ACLs.
-- macOS: untested; no macOS-specific code; socket path limit 103 bytes.
+- macOS: tested in CI on Apple Silicon; Intel builds are cross-compiled with cgo disabled but not tested; socket path limit 103 bytes.
 - The `examples/` programs are POSIX-only.
 - Named pipes and TCP loopback are not supported transports.
+- The only cgo involved is the race detector's: `go test -race` needs cgo enabled and a C compiler on Linux and Windows, and neither on macOS. The `Test` workflow runs the suite on Ubuntu, Windows and macOS when dispatched, with cgo disabled and with the race detector.
 
 ## Testing
 

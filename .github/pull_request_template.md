@@ -14,7 +14,7 @@ Please delete options that are not relevant.
 ## How Has This Been Tested?
 Please describe the tests that you ran to verify your changes. Provide instructions so we can reproduce.
 
-Tested on: Linux / Windows
+Tested on: Linux / Windows / macOS
 
 ## Checklist:
 - [ ] My code follows the style guidelines of this project

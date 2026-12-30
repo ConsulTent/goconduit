@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`github.com/ConsulTent/goconduit`: a small Go library for Unix-domain-socket IPC between local processes. It uses only the standard library and has no external dependencies. `go.mod` requires Go 1.27, and the release workflow runs Go 1.27.3.
+`github.com/ConsulTent/goconduit`: a small Go library for Unix-domain-socket IPC between local processes. It uses only the standard library and has no external dependencies, and it is pure Go: it builds and tests with `CGO_ENABLED=0`. `go.mod` requires Go 1.27, and CI runs Go 1.27.5.
 
 Documentation map: README.md is the user-facing contract; the godoc of the root, `client` and `server` packages is the API reference, and its `Example` functions are verified by `go test`; `llms.txt` is the LLM-oriented summary; `AGENTS.md` is the agent entry point — keep them in step with the code and with each other.
 
@@ -16,6 +16,7 @@ This is ConsulTent's independent fork of `binbandit/conduit`. Changes aren't sen
 go build ./...
 go vet ./...
 go test ./...                                   # ./test suite plus the godoc examples beside the packages
+CGO_ENABLED=0 go build ./... && CGO_ENABLED=0 go vet ./... && CGO_ENABLED=0 go test -count=1 ./...   # the pure-Go lane CI runs
 go test -race -count=1 ./test                   # tests are concurrent; use -race when touching client/server
 GOEXPERIMENT=nojsonv2 go test -race ./test      # classic encoding/json decoder (CI runs both)
 go test ./test -run TestClientReconnect -v      # single test
@@ -23,7 +24,7 @@ go run ./examples/pingpong server               # then: go run ./examples/pingpo
 go run ./examples/chat server                   # then: go run ./examples/chat client <username>
 ```
 
-There's no Makefile or linter config. CI (`.github/workflows/release.yml`) is a manual `workflow_dispatch` on Go 1.27.3 with a `fail-fast: false` matrix over `ubuntu-latest` and `windows-latest`. Both legs run `go test -v ./...` twice (default jsonv2 decoder, then the same command via a `GOEXPERIMENT: nojsonv2` step env — semantically unchanged, but set as env because windows runners use PowerShell, which can't run `VAR=val cmd` inline). The race gate (`go test -race -count=1 ./test`) and the release-tagging step run only on ubuntu (`-race` needs cgo, which the windows runners lack). The windows leg is advisory: with `fail-fast: false`, a red windows run does not block the release. Nothing runs on PRs, so the race gate executes on release dispatches.
+There's no Makefile or linter config. CI is two workflows, both manual. `.github/workflows/test.yml` runs on `workflow_dispatch` (and can be called through `workflow_call`) on Go 1.27.5 with a `fail-fast: false` matrix over `ubuntu-latest`, `windows-latest` and `macos-latest`. Every leg runs `go test -v ./...` twice (default jsonv2 decoder, then the same command via a `GOEXPERIMENT: nojsonv2` step env — semantically unchanged, but set as env because windows runners use PowerShell, which can't run `VAR=val cmd` inline), the pure-Go lane (`CGO_ENABLED=0` build, vet and test) and the race gate (`go test -race -count=1 ./test`, in both decoder modes; macOS runs it with `CGO_ENABLED=0`). The ubuntu leg also cross-compiles for darwin/amd64 with cgo disabled. `.github/workflows/release.yml` (`Manual Release`, `workflow_dispatch` with a `version` input) calls `test.yml` and tags the release only when every leg is green. Nothing runs on push or pull requests.
 
 ## Architecture
 
@@ -44,5 +45,5 @@ There's no Makefile or linter config. CI (`.github/workflows/release.yml`) is a 
 - `test/` tests that bind a socket get their path from the `shortSocketDir` helper (a short-lived temp dir + `t.sock`): Windows AF_UNIX caps `sun_path` at 108 bytes, and `t.TempDir` embeds the test name, which long test names blow past.
 - `test/` tests silence logging with `cfg.Logger = slog.New(slog.DiscardHandler)`, and they synchronize with buffered channels plus `time.After` timeouts. The reconnect test polls `IsConnected` in two phases and the broadcast test retries `Broadcast` under a deadline (no sleeps).
 - `Start` skips the socket chmod on Windows: chmod is the POSIX access control; on Windows protection comes from directory ACLs.
-- Don't run `go test -race` on Windows: the race detector requires cgo and cannot build there.
+- `go test -race` works on Windows: on Linux and Windows it needs a C compiler on `PATH`, on macOS none. In Git Bash, MSYS2's `ucrt64/bin` must come before Git for Windows' `mingw64/bin` (`export PATH="/d/msys64/ucrt64/bin:$PATH"`); otherwise gcc's `cc1.exe` loads Git's incompatible DLLs, cannot start, and the build fails with `runtime/cgo: cgo.exe: exit status 2` and no compiler output.
 - The `examples/pingpong` and `examples/chat` mains keep hard-coded `/tmp/*.sock` paths and are POSIX-only at runtime — on Windows the bind fails.

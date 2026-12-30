@@ -10,8 +10,8 @@ the skills: [SKILLS.md](SKILLS.md).
 
 ## Prerequisites
 
-Go 1.27 or later. Nothing else to install; a C toolchain is needed only for
-the race detector.
+Go 1.27 or later. Nothing else to install for the library, which is pure Go.
+A C compiler is needed only for `go test -race` on Linux and Windows.
 
 ## Commands
 
@@ -19,14 +19,17 @@ The commands are in the Commands section of [CLAUDE.md](CLAUDE.md).
 
 ## Platform notes
 
-- The test suite runs on Linux and Windows.
+- The test suite runs on Linux, Windows and macOS.
 - Windows limits a Unix socket path to 107 bytes. That is why socket tests in
   `test/` take their path from the `shortSocketDir` helper and the socket
   examples beside the packages take theirs from `newTempSocket`.
-- `go test -race` needs cgo and does not build on a Windows machine without a
-  C toolchain.
-- CI is a manual workflow and nothing runs on pull requests, so run the
-  commands yourself and say which OS you ran them on.
+- `go test -race` needs a C compiler on Linux and Windows, and none on macOS.
+  On Windows, MSYS2's `ucrt64/bin` must come before Git for Windows'
+  `mingw64/bin` on `PATH`; otherwise the build fails with
+  `cgo.exe: exit status 2` and no compiler output.
+- CI is manual and nothing runs on pull requests: `Test` can be dispatched
+  on its own, and `Manual Release` runs it before tagging. Run the commands
+  yourself and say which OS you ran them on.
 - The programs under `examples/` run only on POSIX systems.
 
 ## Workflow
@@ -37,8 +40,9 @@ The commands are in the Commands section of [CLAUDE.md](CLAUDE.md).
 3. **Execute task by task**, with an implementer and a reviewer per task.
 4. **Review with `$ponytail`** on the plan and on the diff.
 5. **Version**.
-6. **Verify before done**: `go vet ./...`, `go test ./... -count=1`, gofmt
-   clean, documentation in step with the code.
+6. **Verify before done**: `go vet ./...`, `go test ./... -count=1`, both
+   again with `CGO_ENABLED=0`, gofmt clean, documentation in step with the
+   code.
 
 The maintainer runs this workflow through `$sccgo-lite`.
 
